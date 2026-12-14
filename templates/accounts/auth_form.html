@@ -1,0 +1,47 @@
+{% load static %}
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · AH POS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="flex min-h-full items-center justify-center bg-slate-50 px-4 py-10 font-sans antialiased">
+  <div class="w-full max-w-md">
+    <div class="mb-8 flex items-center justify-center gap-3">
+      <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+        <i data-lucide="shopping-bag" class="h-5 w-5"></i>
+      </div>
+      <span class="text-xl font-bold tracking-tight text-sidebar">AH POS</span>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <h1 class="text-2xl font-bold">{{ title }}</h1>
+      <p class="mt-1 text-sm text-slate-500">{{ subtitle }}</p>
+
+      <form method="post" class="mt-6 space-y-4">
+        {% csrf_token %}
+        {% for error in form.non_field_errors %}
+          <p class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
+        {% endfor %}
+        {% for field in form %}
+          <div>
+            <label for="{{ field.id_for_label }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ field.label }}</label>
+            {{ field }}
+            {% for error in field.errors %}<p class="mt-1 text-xs text-red-600">{{ error }}</p>{% endfor %}
+          </div>
+        {% endfor %}
+        <button type="submit" class="w-full rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">{{ button }}</button>
+      </form>
+
+      <p class="mt-6 text-center text-sm text-slate-500">
+        {{ alt_text }} <a href="{% url alt_url %}" class="font-semibold text-brand-600">{{ alt_link }}</a>
+      </p>
+    </div>
+  </div>
+  <script>lucide.createIcons();</script>
+</body>
+</html>
