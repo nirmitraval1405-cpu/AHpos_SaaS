@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Brands · AH POS{% endblock %}
+{% block content %}
+<div x-data="{ deleteTarget: null }" class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Brands</h1>
+      <p class="text-sm text-slate-500">Manage product brands for your store inventory and barcode labels.</p>
+    </div>
+    <a href="{% url 'products' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+      ← Back to Products
+    </a>
+  </div>
+
+  {% if can_manage %}
+  <div class="max-w-lg rounded-2xl border border-slate-200 bg-white p-5">
+    <h2 class="text-sm font-bold text-slate-900">Add Brand</h2>
+    <form method="post" class="mt-3 flex flex-wrap items-start gap-2">
+      {% csrf_token %}
+      <div class="min-w-0 flex-1">
+        {{ form.name }}
+        {% if form.name.errors %}
+          <p class="mt-1 text-xs text-red-600">{{ form.name.errors|join:", " }}</p>
+        {% endif %}
+      </div>
+      <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">
+        Add brand
+      </button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+      <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <tr>
+          <th class="px-5 py-3.5">Brand Name</th>
+          <th class="px-5 py-3.5">Products</th>
+          <th class="px-5 py-3.5 text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for b in brands %}
+        <tr class="hover:bg-slate-50/70">
+          <td class="px-5 py-3.5 font-semibold text-slate-900">{{ b.name }}</td>
+          <td class="px-5 py-3.5 text-slate-600">{{ b.count }}</td>
+          <td class="px-5 py-3.5 text-right">
+            <div class="inline-flex items-center gap-3 text-xs font-semibold">
+              <a href="{% url 'barcode_labels' %}" class="text-brand-600 hover:underline">Barcode Labels</a>
+              {% if can_manage %}
+              <button type="button"
+                      @click="deleteTarget = { name: '{{ b.name|escapejs }}', url: '{% url 'brand_delete' b.id %}' }"
+                      class="text-red-600 hover:underline">
+                Delete
+              </button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="3" class="px-5 py-8 text-center text-sm text-slate-500">
+            No brands added yet. Add your first brand above.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Custom Delete Brand Modal -->
+  <div x-show="deleteTarget" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
+    <div @click.outside="deleteTarget = null" class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+      <h3 class="text-base font-bold text-slate-900">Remove Brand?</h3>
+      <p class="mt-2 text-xs text-slate-600">
+        Remove <strong x-text="deleteTarget?.name"></strong> from your saved brands list? Existing products keep their current text label.
+      </p>
+      <form method="post" :action="deleteTarget?.url" class="mt-5 flex gap-2">
+        {% csrf_token %}
+        <button type="button" @click="deleteTarget = null" class="w-1/2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          Cancel
+        </button>
+        <button type="submit" class="w-1/2 rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700">
+          Remove Brand
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

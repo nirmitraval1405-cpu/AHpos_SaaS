@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% block title %}Purchase {{ purchase.bill_no }} · AHPOS{% endblock %}
+{% block content %}
+<div class="space-y-6" x-data="{ lockModal: false, approveReturnId: null, approveReturnNo: '' }">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2.5">
+        <h1 class="text-2xl font-bold text-slate-900">Purchase {{ purchase.bill_no|default:purchase.pk }}</h1>
+        {% if purchase.payment_status == "paid" %}
+          <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Fully Paid</span>
+        {% elif purchase.payment_status == "overdue" %}
+          <span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">Overdue</span>
+        {% elif purchase.payment_status == "partial" %}
+          <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Partially Paid</span>
+        {% elif purchase.payment_status == "draft" %}
+          <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">Draft</span>
+        {% else %}
+          <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">Unpaid</span>
+        {% endif %}
+        {% if purchase.is_locked %}
+          <span class="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700">Period Locked</span>
+        {% endif %}
+      </div>
+      <p class="mt-0.5 text-sm text-slate-500">
+        Supplier:
+        <a href="{% url 'supplier_ledger' purchase.supplier_id %}" class="font-semibold text-brand-600 hover:underline">{{ purchase.supplier.name }}</a>
+        · Date: {{ purchase.date|date:"d M Y" }}
+        {% if purchase.due_date %}· Due: {{ purchase.due_date|date:"d M Y" }}{% endif %}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'purchases' %}" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">← Purchases</a>
+      {% if can_view_ledger %}
+        <a href="{% url 'supplier_ledger' purchase.supplier_id %}" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Supplier Ledger</a>
+      {% endif %}
+      {% if can_edit %}
+        <a href="{% url 'purchase_edit' purchase.pk %}" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-brand-700 hover:bg-slate-50">Edit Purchase</a>
+      {% endif %}
+      {% if can_return %}
+        <a href="{% url 'purchase_return_create' purchase.pk %}" class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100">Create Return</a>
+      {% endif %}
+      {% if can_pay %}
+        <a href="{% url 'purchase_pay' purchase.pk %}" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700">Record Payment</a>
+      {% endif %}
+      {% if can_approve_mod %}
+        <button type="button" @click="lockModal = true" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          {% if purchase.is_locked %}Unlock Period{% else %}Lock Period{% endif %}
+        </button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Total Bill Amount</p>
+      <p class="mt-1 text-xl font-bold text-slate-900">₹{{ purchase.total|floatformat:2 }}</p>
+      <p class="mt-1 text-xs text-slate-400">Subtotal ₹{{ purchase.subtotal|floatformat:2 }} · GST ₹{{ purchase.tax_amount|floatformat:2 }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Paid + Credit Applied</p>
+      <p class="mt-1 text-xl font-bold text-emerald-700">₹{{ purchase.paid_amount|floatformat:2 }}</p>
+      {% if purchase.credit_applied > 0 %}
+        <p class="mt-1 text-xs text-emerald-600">+ ₹{{ purchase.credit_applied|floatformat:2 }} supplier credit</p>
+      {% endif %}
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Returns Credited</p>
+      <p class="mt-1 text-xl font-bold text-amber-700">₹{{ purchase.returned_amount|floatformat:2 }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Outstanding Payable</p>
+      <p class="mt-1 text-xl font-bold {% if purchase.outstanding_amount > 0 %}text-rose-700{% else %}text-slate-900{% endif %}">
+        ₹{{ purchase.outstanding_amount|floatformat:2 }}
+      </p>
+    </div>
+  </div>
+
+  <!-- Line Items -->
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+    <div class="border-b border-slate-100 px-5 py-3.5">
+      <h2 class="text-sm font-bold text-slate-800">Purchased Products</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+          <tr>
+            <th class="px-5 py-3">Product</th>
+            <th class="px-5 py-3 text-right">Qty</th>
+            <th class="px-5 py-3 text-right">Returned</th>
+            <th class="px-5 py-3 text-right">Cost Price</th>
+            <th class="px-5 py-3 text-right">Discount</th>
+            <th class="px-5 py-3 text-right">GST</th>
+            <th class="px-5 py-3 text-right">Line Total</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for it in purchase.items.all %}
+            <tr>
+              <td class="px-5 py-3 font-medium text-slate-900">
+                {{ it.product.name }}
+                <span class="block font-mono text-xs text-slate-400">{{ it.product.sku }}</span>
+              </td>
+              <td class="px-5 py-3 text-right">{{ it.qty }}</td>
+              <td class="px-5 py-3 text-right {% if it.returned_qty > 0 %}text-amber-700 font-semibold{% else %}text-slate-400{% endif %}">{{ it.returned_qty }}</td>
+              <td class="px-5 py-3 text-right">₹{{ it.cost_price|floatformat:2 }}</td>
+              <td class="px-5 py-3 text-right text-slate-500">₹{{ it.discount|floatformat:2 }}</td>
+              <td class="px-5 py-3 text-right text-slate-600">{{ it.gst_rate }}% (₹{{ it.gst_amount|floatformat:2 }})</td>
+              <td class="px-5 py-3 text-right font-semibold text-slate-900">₹{{ it.line_total|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if purchase.notes %}
+      <div class="border-t border-slate-100 bg-slate-50/50 px-5 py-3 text-xs text-slate-600">
+        <strong>Notes:</strong> {{ purchase.notes }}
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Payments & Returns -->
+  <div class="grid gap-5 lg:grid-cols-2">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+      <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+        <h2 class="text-sm font-bold text-slate-800">Payments Against This Bill</h2>
+        {% if can_pay %}
+          <a href="{% url 'purchase_pay' purchase.pk %}" class="text-xs font-semibold text-brand-600 hover:underline">+ Add Payment</a>
+        {% endif %}
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% for pay in purchase.payments.all %}
+          <div class="flex items-center justify-between px-5 py-3 text-sm">
+            <div>
+              <p class="font-semibold text-slate-900">{{ pay.payment_no }} · {{ pay.get_payment_mode_display }}</p>
+              <p class="text-xs text-slate-500">{{ pay.payment_date|date:"d M Y" }}{% if pay.reference_no %} · Ref: {{ pay.reference_no }}{% endif %}</p>
+            </div>
+            <div class="text-right">
+              <p class="font-bold text-emerald-700">₹{{ pay.amount|floatformat:2 }}</p>
+              {% if pay.credit_used > 0 %}
+                <p class="text-xs text-slate-500">+ ₹{{ pay.credit_used|floatformat:2 }} credit</p>
+              {% endif %}
+            </div>
+          </div>
+        {% empty %}
+          <p class="px-5 py-6 text-center text-sm text-slate-400">No direct payments recorded on this bill.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+      <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+        <h2 class="text-sm font-bold text-slate-800">Purchase Returns</h2>
+        {% if can_return %}
+          <a href="{% url 'purchase_return_create' purchase.pk %}" class="text-xs font-semibold text-brand-600 hover:underline">+ New Return</a>
+        {% endif %}
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% for r in purchase.returns.all %}
+          <div class="flex items-center justify-between px-5 py-3 text-sm">
+            <div>
+              <a href="{% url 'purchase_return_detail' r.pk %}" class="font-semibold text-brand-600 hover:underline">{{ r.return_no }}</a>
+              <span class="ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold {% if r.status == 'approved' %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+                {{ r.get_status_display }}
+              </span>
+              <p class="text-xs text-slate-500">{{ r.get_reason_display }} · {{ r.return_date|date:"d M Y" }}</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="font-bold text-slate-900">₹{{ r.total|floatformat:2 }}</span>
+              {% if r.status == "pending" and can_approve_return %}
+                <button type="button" @click="approveReturnId = {{ r.pk }}; approveReturnNo = '{{ r.return_no }}'"
+                        class="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700">
+                  Approve
+                </button>
+              {% endif %}
+            </div>
+          </div>
+        {% empty %}
+          <p class="px-5 py-6 text-center text-sm text-slate-400">No purchase returns recorded.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Audit Log -->
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+    <div class="border-b border-slate-100 px-5 py-3.5">
+      <h2 class="text-sm font-bold text-slate-800">Purchase Modification &amp; Return Audit Log</h2>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for log in purchase.audit_logs.all %}
+        <div class="px-5 py-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold uppercase text-slate-700">{{ log.action }}</span>
+            <span class="text-slate-400">{{ log.created_at|date:"d M Y, H:i" }} · {{ log.user.username|default:"system" }}</span>
+          </div>
+          {% if log.reason %}<p class="mt-1 text-slate-600">{{ log.reason }}</p>{% endif %}
+          {% if log.before_data.total or log.after_data.total %}
+            <p class="mt-1 font-mono text-[11px] text-slate-500">
+              {% if log.before_data.total %}Before total: ₹{{ log.before_data.total }} → {% endif %}
+              {% if log.after_data.total %}After total: ₹{{ log.after_data.total }}{% endif %}
+            </p>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="px-5 py-4 text-center text-xs text-slate-400">No audit entries yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Lock / Unlock Confirm Modal -->
+  <div x-show="lockModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" @click.away="lockModal = false">
+      <h3 class="text-lg font-bold text-slate-900">{% if purchase.is_locked %}Unlock Accounting Period?{% else %}Lock Accounting Period?{% endif %}</h3>
+      <p class="mt-2 text-sm text-slate-600">
+        {% if purchase.is_locked %}
+          Unlocking allows authorized users to edit or return against bill {{ purchase.bill_no }}.
+        {% else %}
+          Locking prevents any edits or returns against bill {{ purchase.bill_no }}.
+        {% endif %}
+      </p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" @click="lockModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">Cancel</button>
+        <form method="post" action="{% url 'purchase_toggle_lock' purchase.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Confirm</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Approve Return Confirm Modal -->
+  <div x-show="approveReturnId" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" @click.away="approveReturnId = null">
+      <h3 class="text-lg font-bold text-slate-900">Approve Purchase Return?</h3>
+      <p class="mt-2 text-sm text-slate-600">
+        Approving <span class="font-semibold" x-text="approveReturnNo"></span> will deduct returned quantities from inventory and reduce supplier payables (or add supplier credit).
+      </p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" @click="approveReturnId = null" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">Cancel</button>
+        <form method="post" :action="'/purchases/returns/' + approveReturnId + '/approve/'">
+          {% csrf_token %}
+          <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">Approve &amp; Post</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

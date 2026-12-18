@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Products · AH POS{% endblock %}
+{% block content %}
+<div x-data="{ selectedIds: [], batchAction: 'set_category', priceMode: 'fixed', toggleAll(checked) {
+       const boxes = document.querySelectorAll('input[name=\'product_ids\']');
+       this.selectedIds = [];
+       boxes.forEach(b => { b.checked = checked; if (checked) this.selectedIds.push(b.value); });
+     } }">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold">Products</h1>
+      <p class="mt-0.5 text-xs text-slate-500">Showing stock for branch: <strong class="text-slate-700">{{ active_store.name|default:"Main Branch" }}</strong></p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold">
+        <a href="?tab={{ tab }}&view=list{% if q %}&q={{ q|urlencode }}{% endif %}"
+           class="rounded-lg px-2.5 py-1 {% if view_mode != 'grid' %}bg-brand-600 text-white{% else %}text-slate-600 hover:text-slate-900{% endif %}">List</a>
+        <a href="?tab={{ tab }}&view=grid{% if q %}&q={{ q|urlencode }}{% endif %}"
+           class="rounded-lg px-2.5 py-1 {% if view_mode == 'grid' %}bg-brand-600 text-white{% else %}text-slate-600 hover:text-slate-900{% endif %}">Grid</a>
+      </div>
+      {% if user_perms.inventory %}
+        <a href="{% url 'transfer_list' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Transfers</a>
+      {% endif %}
+      <a href="{% url 'category_add' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Add category</a>
+      <a href="{% url 'brands' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Brands</a>
+      <a href="{% url 'product_add' %}" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Add product</a>
+    </div>
+  </div>
+
+  {% if batch_msg %}
+    <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">{{ batch_msg }}</div>
+  {% endif %}
+  {% if batch_error %}
+    <div class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">{{ batch_error }}</div>
+  {% endif %}
+
+  <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex gap-2 text-sm font-medium">
+      <a href="?tab=all&view={{ view_mode }}" class="rounded-full px-4 py-1.5 {% if tab == 'all' %}bg-brand-600 text-white{% else %}bg-white{% endif %}">All</a>
+      <a href="?tab=low&view={{ view_mode }}" class="rounded-full px-4 py-1.5 {% if tab == 'low' %}bg-brand-600 text-white{% else %}bg-white{% endif %}">Low stock</a>
+      <a href="?tab=out&view={{ view_mode }}" class="rounded-full px-4 py-1.5 {% if tab == 'out' %}bg-brand-600 text-white{% else %}bg-white{% endif %}">Out of stock</a>
+    </div>
+
+    <form method="get" class="flex w-full max-w-md gap-2">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <input type="hidden" name="view" value="{{ view_mode }}">
+      <input type="search" name="q" value="{{ q }}" placeholder="Search name, SKU or barcode"
+             hx-get="{% url 'products' %}?tab={{ tab|urlencode }}&view={{ view_mode }}" hx-trigger="input changed delay:300ms, search"
+             hx-target="#cards"
+             class="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+      <button type="submit" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Search</button>
+    </form>
+  </div>
+
+  <!-- Batch Action Form -->
+  <form method="post" action="{% url 'product_batch_action' %}" class="mt-4 space-y-4">
+    {% csrf_token %}
+    {% if can_manage %}
+      <div x-show="selectedIds.length" x-cloak
+           class="flex flex-wrap items-center gap-2.5 rounded-2xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-xs">
+        <span class="font-bold text-brand-700"><span x-text="selectedIds.length"></span> selected</span>
+        <select name="batch_action" x-model="batchAction" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold">
+          <option value="set_category">Set Category</option>
+          <option value="set_brand">Set Brand</option>
+          <option value="adjust_price">Update Selling Price</option>
+        </select>
+
+        <template x-if="batchAction === 'set_category'">
+          <select name="category_id" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            <option value="">— No Category —</option>
+            {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </template>
+
+        <template x-if="batchAction === 'set_brand'">
+          <input type="text" name="brand_name" list="batch-brand-list" placeholder="Enter brand name..."
+                 class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+        </template>
+
+        <template x-if="batchAction === 'adjust_price'">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select name="price_mode" x-model="priceMode" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+              <option value="fixed">Set Fixed Price ₹</option>
+              <option value="pct_up">Increase by %</option>
+              <option value="pct_down">Decrease by %</option>
+            </select>
+            <input type="number" name="price_value" step="0.01" min="0" required placeholder="Value"
+                   class="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+          </div>
+        </template>
+
+        <button type="submit" class="rounded-lg bg-brand-600 px-3.5 py-1.5 font-semibold text-white hover:bg-brand-700">
+          Apply Batch
+        </button>
+        <button type="button" @click="toggleAll(false)" class="text-slate-500 hover:underline">Clear</button>
+      </div>
+      <datalist id="batch-brand-list">
+        {% for b in brands %}<option value="{{ b.name }}">{% endfor %}
+      </datalist>
+    {% endif %}
+
+    <div id="cards">{% include "catalog/_cards.html" %}</div>
+  </form>
+</div>
+{% endblock %}

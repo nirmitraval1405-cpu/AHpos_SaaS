@@ -1,0 +1,137 @@
+{% load static %}
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Platform Operator Console · {{ platform_config.platform_name|default:"AH POS SaaS" }}{% endblock %}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="h-full bg-slate-50 font-sans text-slate-800 antialiased">
+<div class="flex h-full">
+  <!-- Dark Operator Sidebar -->
+  <aside class="hidden w-64 shrink-0 flex-col bg-slate-950 text-slate-300 lg:flex">
+    <div class="flex h-16 items-center gap-3 border-b border-slate-800/80 px-5">
+      <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+        <i data-lucide="shield-check" class="h-5 w-5"></i>
+      </div>
+      <div class="min-w-0 leading-tight">
+        <p class="truncate text-sm font-bold text-white">{{ platform_config.platform_name|default:"AH POS SaaS" }}</p>
+        <p class="text-[10px] font-semibold uppercase tracking-wider text-indigo-400">Operator Console</p>
+      </div>
+    </div>
+
+    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4 text-sm font-medium">
+      <a href="{% url 'platform:overview' %}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 transition {% if platform_section == 'overview' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <i data-lucide="layout-dashboard" class="h-4 w-4"></i><span>Overview</span>
+      </a>
+      <a href="{% url 'platform:tenants' %}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 transition {% if platform_section == 'tenants' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <i data-lucide="building-2" class="h-4 w-4"></i><span>Tenants</span>
+      </a>
+      <a href="{% url 'platform:subscriptions' %}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 transition {% if platform_section == 'subscriptions' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <i data-lucide="repeat" class="h-4 w-4"></i><span>Subscriptions</span>
+      </a>
+      <a href="{% url 'platform:plans' %}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 transition {% if platform_section == 'plans' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <i data-lucide="layers" class="h-4 w-4"></i><span>Plans &amp; Pricing</span>
+      </a>
+      <a href="{% url 'platform:revenue' %}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 transition {% if platform_section == 'revenue' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <i data-lucide="indian-rupee" class="h-4 w-4"></i><span>Revenue &amp; Billing</span>
+      </a>
+      <a href="{% url 'platform:support' %}" class="flex items-center justify-between rounded-xl px-3 py-2.5 transition {% if platform_section == 'support' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <span class="flex items-center gap-3"><i data-lucide="life-buoy" class="h-4 w-4"></i><span>Support Access</span></span>
+        {% if open_tickets_count %}<span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">{{ open_tickets_count }}</span>{% endif %}
+      </a>
+      <a href="{% url 'platform:errors' %}" class="flex items-center justify-between rounded-xl px-3 py-2.5 transition {% if platform_section == 'errors' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <span class="flex items-center gap-3"><i data-lucide="alert-triangle" class="h-4 w-4"></i><span>Error Monitoring</span></span>
+        {% if open_errors_count %}<span class="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">{{ open_errors_count }}</span>{% endif %}
+      </a>
+      <a href="{% url 'platform:webhooks' %}" class="flex items-center justify-between rounded-xl px-3 py-2.5 transition {% if platform_section == 'webhooks' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <span class="flex items-center gap-3"><i data-lucide="webhook" class="h-4 w-4"></i><span>Webhook Logs</span></span>
+        {% if failed_webhooks_count %}<span class="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">{{ failed_webhooks_count }}</span>{% endif %}
+      </a>
+      <a href="{% url 'platform:audit' %}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 transition {% if platform_section == 'audit' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <i data-lucide="file-clock" class="h-4 w-4"></i><span>Audit Logs</span>
+      </a>
+      <a href="{% url 'platform:settings' %}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 transition {% if platform_section == 'settings' %}bg-indigo-600 text-white shadow-lg shadow-indigo-600/25{% else %}hover:bg-slate-900 hover:text-white{% endif %}">
+        <i data-lucide="sliders" class="h-4 w-4"></i><span>Platform Settings</span>
+      </a>
+    </nav>
+
+    <div class="border-t border-slate-800/80 p-4 text-xs text-slate-400">
+      <p class="font-semibold text-slate-200">Platform Operator</p>
+      <p class="mt-0.5 truncate">{{ request.user.username }} · Isolated Admin</p>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header x-data="platformSearchBar()" class="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6">
+      <!-- Global Search -->
+      <div class="relative w-full max-w-md">
+        <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
+        <input type="search" x-model="q" @input.debounce.250ms="run()"
+               placeholder="Search tenants, errors, webhooks..."
+               class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none">
+        <div x-show="q.trim() && results.length" x-cloak @click.outside="results = []"
+             class="absolute left-0 right-0 top-full z-50 mt-1.5 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+          <template x-for="r in results" :key="r.url + r.title">
+            <a :href="r.url" class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs hover:bg-slate-50">
+              <div class="min-w-0">
+                <p class="truncate font-semibold text-slate-900" x-text="r.title"></p>
+                <p class="truncate text-slate-400" x-text="r.subtitle"></p>
+              </div>
+              <span class="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700" x-text="r.kind"></span>
+            </a>
+          </template>
+        </div>
+      </div>
+
+      <!-- Profile Menu -->
+      <div class="flex items-center gap-3">
+        <div class="hidden text-right sm:block">
+          <p class="text-sm font-semibold text-slate-900">{{ request.user.get_full_name|default:request.user.username }}</p>
+          <p class="text-[11px] font-medium text-indigo-600">Platform Superadmin</p>
+        </div>
+        <span class="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">{{ request.user.initials }}</span>
+        <form method="post" action="{% url 'platform:logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Sign out</button>
+        </form>
+      </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto p-6">
+      {% if messages %}
+        <div class="mb-4 space-y-2">
+          {% for m in messages %}
+            <div class="rounded-xl border px-4 py-3 text-sm font-medium {% if m.tags == 'error' %}border-red-200 bg-red-50 text-red-700{% else %}border-emerald-200 bg-emerald-50 text-emerald-800{% endif %}">
+              {{ m }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<script>
+function platformSearchBar() {
+  return {
+    q: "",
+    results: [],
+    async run() {
+      const q = this.q.trim();
+      if (!q) { this.results = []; return; }
+      const res = await fetch("{% url 'platform:search' %}?q=" + encodeURIComponent(q));
+      if (res.ok) this.results = (await res.json()).results || [];
+    },
+  };
+}
+lucide.createIcons();
+</script>
+</body>
+</html>

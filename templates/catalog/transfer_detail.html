@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}{{ transfer.transfer_no }} · Stock Transfer{% endblock %}
+{% block content %}
+<div class="max-w-4xl space-y-5" x-data="{ cancelOpen: false }">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2 text-xs text-slate-500">
+        <a href="{% url 'transfer_list' %}" class="hover:text-brand-600">Stock Transfers</a>
+        <span>/</span>
+        <span>{{ transfer.transfer_no }}</span>
+      </div>
+      <div class="mt-1 flex items-center gap-3">
+        <h1 class="text-2xl font-bold text-slate-900">{{ transfer.transfer_no }}</h1>
+        {% if transfer.status == 'requested' %}
+          <span class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-200">Requested</span>
+        {% elif transfer.status == 'in_transit' %}
+          <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200">In Transit</span>
+        {% elif transfer.status == 'received' %}
+          <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">Received</span>
+        {% else %}
+          <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">Cancelled</span>
+        {% endif %}
+      </div>
+    </div>
+    <a href="{% url 'transfer_list' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+      All Transfers
+    </a>
+  </div>
+
+  {% if messages %}
+    <div class="space-y-2">
+      {% for m in messages %}
+        <div class="rounded-xl border px-4 py-3 text-sm font-medium {% if m.tags == 'error' %}border-red-200 bg-red-50 text-red-700{% else %}border-emerald-200 bg-emerald-50 text-emerald-700{% endif %}">
+          {{ m }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Route & Audit Strip -->
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Source Branch</p>
+      <p class="mt-1 text-base font-bold text-slate-900">{{ transfer.from_store.name }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Destination Branch</p>
+      <p class="mt-1 text-base font-bold text-slate-900">{{ transfer.to_store.name }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Requested By</p>
+      <p class="mt-1 text-sm font-semibold text-slate-900">{{ transfer.requested_by.username|default:"—" }}</p>
+      <p class="text-[11px] text-slate-400">{{ transfer.created_at|date:"d M Y, h:i A" }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Dispatch / Receipt</p>
+      {% if transfer.received_at %}
+        <p class="mt-1 text-sm font-semibold text-emerald-700">Received by {{ transfer.received_by.username|default:"—" }}</p>
+        <p class="text-[11px] text-slate-400">{{ transfer.received_at|date:"d M Y, h:i A" }}</p>
+      {% elif transfer.dispatched_at %}
+        <p class="mt-1 text-sm font-semibold text-indigo-700">Dispatched by {{ transfer.dispatched_by.username|default:"—" }}</p>
+        <p class="text-[11px] text-slate-400">{{ transfer.dispatched_at|date:"d M Y, h:i A" }}</p>
+      {% else %}
+        <p class="mt-1 text-sm font-medium text-slate-400">Awaiting dispatch</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if transfer.notes %}
+    <div class="rounded-2xl border border-slate-200 bg-slate-50 px-5 py-3.5 text-xs text-slate-700">
+      <strong>Notes:</strong> <span class="whitespace-pre-line">{{ transfer.notes }}</span>
+    </div>
+  {% endif %}
+
+  <!-- Items Table + Receive Form -->
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="border-b border-slate-100 px-5 py-3.5">
+      <h2 class="text-sm font-bold text-slate-900">Transfer Items</h2>
+    </div>
+
+    {% if transfer.status == 'in_transit' %}
+      <form method="post" action="{% url 'transfer_receive' transfer.pk %}">
+        {% csrf_token %}
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <tr>
+                <th class="px-5 py-3">Product</th>
+                <th class="px-5 py-3 text-right">Dispatched Qty</th>
+                <th class="px-5 py-3 text-right">Receive Qty ({{ transfer.to_store.name }})</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for it in items %}
+                <tr>
+                  <td class="px-5 py-3">
+                    <p class="font-semibold text-slate-900">{{ it.product.name }}</p>
+                    <p class="font-mono text-xs text-slate-400">{{ it.product.sku }}</p>
+                  </td>
+                  <td class="px-5 py-3 text-right font-semibold text-slate-800">{{ it.qty_requested|floatformat:"-2" }}</td>
+                  <td class="px-5 py-3 text-right">
+                    <input type="number" name="qty_received_{{ it.pk }}" step="0.01" min="0" max="{{ it.qty_requested }}"
+                           value="{{ it.qty_requested|floatformat:'-2' }}" required
+                           class="w-28 rounded-xl border border-slate-200 px-3 py-1.5 text-right text-sm font-semibold text-slate-900 focus:border-brand-500 focus:outline-none">
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4">
+          <input type="text" name="notes" placeholder="Receipt remarks (optional)"
+                 class="w-full max-w-sm rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 focus:border-brand-500 focus:outline-none">
+          <div class="flex flex-wrap items-center gap-2">
+            {% if can_manage %}
+              <button type="button" @click="cancelOpen = true"
+                      class="rounded-xl border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">
+                Cancel Transfer
+              </button>
+            {% endif %}
+            <button type="submit"
+                    class="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">
+              Confirm &amp; Receive into {{ transfer.to_store.name }}
+            </button>
+          </div>
+        </div>
+      </form>
+    {% else %}
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+          <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <tr>
+              <th class="px-5 py-3">Product</th>
+              <th class="px-5 py-3 text-right">Requested Qty</th>
+              {% if transfer.status == 'requested' %}
+                <th class="px-5 py-3 text-right">Source Branch Stock</th>
+              {% else %}
+                <th class="px-5 py-3 text-right">Received Qty</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for it in items %}
+              <tr>
+                <td class="px-5 py-3">
+                  <p class="font-semibold text-slate-900">{{ it.product.name }}</p>
+                  <p class="font-mono text-xs text-slate-400">{{ it.product.sku }}</p>
+                </td>
+                <td class="px-5 py-3 text-right font-semibold text-slate-800">{{ it.qty_requested|floatformat:"-2" }}</td>
+                {% if transfer.status == 'requested' %}
+                  <td class="px-5 py-3 text-right font-medium {% if it.source_stock < it.qty_requested %}text-rose-700{% else %}text-emerald-700{% endif %}">
+                    {{ it.source_stock|floatformat:"-2" }}
+                  </td>
+                {% else %}
+                  <td class="px-5 py-3 text-right font-semibold text-emerald-700">{{ it.qty_received|floatformat:"-2" }}</td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if transfer.status == 'requested' and can_manage %}
+        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4">
+          <button type="button" @click="cancelOpen = true"
+                  class="rounded-xl border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">
+            Cancel Transfer
+          </button>
+          <form method="post" action="{% url 'transfer_dispatch' transfer.pk %}">
+            {% csrf_token %}
+            <button type="submit"
+                    class="rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-700">
+              Dispatch from {{ transfer.from_store.name }}
+            </button>
+          </form>
+        </div>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <!-- Custom Cancel Transfer Modal -->
+  <div x-show="cancelOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="cancelOpen = false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Cancel {{ transfer.transfer_no }}?</h3>
+          <p class="text-xs text-slate-500">
+            {% if transfer.status == 'in_transit' %}
+              Dispatched quantities will be returned to {{ transfer.from_store.name }}.
+            {% else %}
+              This request will be marked cancelled with no stock changes.
+            {% endif %}
+          </p>
+        </div>
+        <button type="button" @click="cancelOpen = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <form method="post" action="{% url 'transfer_cancel' transfer.pk %}" class="mt-4 space-y-3">
+        {% csrf_token %}
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Cancellation reason (optional)</label>
+          <input type="text" name="reason" placeholder="Not needed, wrong branch, etc."
+                 class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-brand-500 focus:outline-none">
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" @click="cancelOpen = false"
+                  class="w-1/2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            Keep Transfer
+          </button>
+          <button type="submit"
+                  class="w-1/2 rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700">
+            Confirm Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

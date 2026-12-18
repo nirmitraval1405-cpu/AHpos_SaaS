@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}{{ meta.title }} · Reports · AH POS{% endblock %}
+{% block content %}
+<div class="grid items-start gap-5 lg:grid-cols-12">
+
+  <!-- Report Switcher Sidebar -->
+  <aside x-data="{ rq: '' }" class="max-h-[calc(100vh-7rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 lg:col-span-3 print:hidden">
+    <div class="relative mb-3">
+      <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"></i>
+      <input type="search" x-model="rq" placeholder="Filter reports..."
+             class="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs focus:border-brand-500 focus:bg-white focus:outline-none">
+    </div>
+    <div class="space-y-4">
+      {% for category, _icon, items in groups %}
+        <div>
+          <p class="px-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ category }}</p>
+          <ul class="mt-1 space-y-0.5">
+            {% for slug, title, _builder in items %}
+              <li x-show="!rq || '{{ title|lower|escapejs }}'.includes(rq.toLowerCase()) || '{{ category|lower|escapejs }}'.includes(rq.toLowerCase())">
+                <a href="{% url 'report_detail' slug %}{% if start_date or end_date %}?from={{ start_date }}&to={{ end_date }}{% endif %}"
+                   class="block rounded-lg px-2.5 py-1.5 text-xs font-medium transition {% if slug == meta.slug %}bg-brand-600 text-white{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">
+                  {{ title }}
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endfor %}
+    </div>
+  </aside>
+
+  <!-- Main Report Body -->
+  <section class="space-y-4 lg:col-span-9 print:col-span-12">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 text-xs text-slate-500 print:hidden">
+          <span>Reports</span>
+          <span>/</span>
+          <span>{{ meta.category }}</span>
+        </div>
+        <h1 class="mt-0.5 text-2xl font-bold text-slate-900">{{ meta.title }}</h1>
+        <p class="text-xs text-slate-500">
+          {{ request.shop.name }}
+          {% if start_date or end_date %}
+            · {{ start_date|default:"Start" }} to {{ end_date|default:"Today" }}
+          {% else %}
+            · All time
+          {% endif %}
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 print:hidden">
+        {% if user_perms.barcode_view %}
+          <a href="{% url 'barcode_labels' %}"
+             class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <i data-lucide="scan-barcode" class="h-4 w-4"></i>
+            <span>Barcode &amp; Price Tags</span>
+          </a>
+        {% endif %}
+        <a href="?from={{ start_date }}&to={{ end_date }}{% if preset == 'all' %}&preset=all{% endif %}&export=csv"
+           class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          <i data-lucide="download" class="h-4 w-4"></i>
+          <span>Export CSV</span>
+        </a>
+        <button type="button" onclick="window.print()"
+                class="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700">
+          <i data-lucide="printer" class="h-4 w-4"></i>
+          <span>Print</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Date Range Filter -->
+    <form method="get" class="flex flex-wrap items-end gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 print:hidden">
+      <div>
+        <label class="mb-1 block text-[11px] font-medium text-slate-500">From</label>
+        <input type="date" name="from" value="{{ start_date }}"
+               class="rounded-xl border border-slate-200 px-3 py-1.5 text-xs focus:border-brand-500 focus:outline-none">
+      </div>
+      <div>
+        <label class="mb-1 block text-[11px] font-medium text-slate-500">To</label>
+        <input type="date" name="to" value="{{ end_date }}"
+               class="rounded-xl border border-slate-200 px-3 py-1.5 text-xs focus:border-brand-500 focus:outline-none">
+      </div>
+      <button type="submit" class="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
+        Apply
+      </button>
+
+      <div class="ml-auto flex flex-wrap gap-1 text-xs font-medium">
+        <a href="?preset=today" class="rounded-lg px-2.5 py-1.5 {% if preset == 'today' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">Today</a>
+        <a href="?preset=7d" class="rounded-lg px-2.5 py-1.5 {% if preset == '7d' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">7d</a>
+        <a href="?" class="rounded-lg px-2.5 py-1.5 {% if preset == '30d' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">30d</a>
+        <a href="?preset=month" class="rounded-lg px-2.5 py-1.5 {% if preset == 'month' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">This month</a>
+        <a href="?preset=all" class="rounded-lg px-2.5 py-1.5 {% if preset == 'all' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">All</a>
+      </div>
+    </form>
+
+    <!-- Summary KPI Strip -->
+    {% if data.summary %}
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {% for label, value in data.summary %}
+          <div class="rounded-2xl border border-slate-200 bg-white px-4 py-3.5">
+            <p class="text-xs text-slate-500">{{ label }}</p>
+            <p class="mt-1 text-lg font-bold text-slate-900">{{ value }}</p>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if data.note %}
+      <div class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-medium text-sky-800">
+        {{ data.note }}
+      </div>
+    {% endif %}
+
+    <!-- Data Table -->
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+          <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <tr>
+              {% for col in data.columns %}
+                <th class="px-4 py-3">{{ col }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for row in data.rows %}
+              <tr class="hover:bg-slate-50/70">
+                {% for cell in row %}
+                  <td class="px-4 py-3 text-slate-700">{{ cell }}</td>
+                {% endfor %}
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="{{ data.columns|length }}" class="px-4 py-8 text-center text-sm text-slate-500">
+                  No matching records found for this period.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</div>
+{% endblock %}

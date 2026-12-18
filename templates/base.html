@@ -1,61 +1,297 @@
 {% load static %}
 <!doctype html>
-<html lang="en" class="h-full">
+<html lang="{{ shop_settings.language|default:'en' }}" class="h-full print:h-auto print:overflow-visible {% if shop_settings and shop_settings.theme == 'dark' %}dark{% endif %}">
 <head>
+  <script>
+    (() => {
+      const theme = "{{ shop_settings.theme|default:'light' }}";
+      if (theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.classList.add("dark");
+      }
+    })();
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}AH POS{% endblock %}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  {% if store_settings %}
+  <style>
+    :root {
+      --color-brand-500: {{ store_settings.primary_color|default:'#6366f1' }};
+      --color-brand-600: {{ store_settings.primary_color|default:'#4f46e5' }};
+      --color-brand-700: color-mix(in srgb, {{ store_settings.primary_color|default:'#4f46e5' }} 85%, black);
+      --color-sidebar: {{ store_settings.secondary_color|default:'#141a3a' }};
+      --color-sidebar-hover: color-mix(in srgb, {{ store_settings.secondary_color|default:'#141a3a' }} 85%, white);
+    }
+  </style>
+  {% endif %}
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
-<body class="h-full bg-slate-50 font-sans text-slate-800 antialiased">
-<div class="flex h-full">
+<body class="h-full bg-slate-50 font-sans text-slate-800 antialiased print:h-auto print:bg-white">
+<div class="flex h-full print:block print:h-auto">
 
   <!-- Sidebar -->
-  <aside class="hidden w-64 shrink-0 flex-col bg-sidebar text-slate-300 lg:flex">
+  <aside class="hidden w-64 shrink-0 flex-col bg-sidebar text-slate-300 lg:flex print:hidden">
     <div class="flex h-16 items-center gap-3 px-6">
-      <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-        <i data-lucide="shopping-bag" class="h-5 w-5"></i>
-      </div>
-      <span class="text-lg font-bold tracking-tight text-white">AH POS</span>
+      {% if active_store.logo %}
+        <img src="{{ active_store.logo.url }}" alt="{{ active_store.name }}" class="h-9 w-9 rounded-xl bg-white object-cover">
+      {% else %}
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
+          <i data-lucide="shopping-bag" class="h-5 w-5"></i>
+        </div>
+      {% endif %}
+      <span class="truncate text-lg font-bold tracking-tight text-white">{{ active_store.name|default:"AH POS" }}</span>
     </div>
 
     <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4">
       {% for item in nav_items %}
-        <a href="{{ item.url }}"
-           class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition
-                  {% if item.active %}bg-brand-600 text-white shadow-lg shadow-brand-600/30{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
-          <i data-lucide="{{ item.icon }}" class="h-5 w-5"></i>
-          {{ item.label }}
-        </a>
+        {% if item.children %}
+          <div x-data="{ open: {{ item.active|yesno:'true,false' }} }" class="space-y-1">
+            <button type="button" @click="open = !open"
+                    class="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition
+                           {% if item.active %}bg-sidebar-hover text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+              <span class="flex items-center gap-3">
+                <i data-lucide="{{ item.icon }}" class="h-5 w-5"></i>
+                <span>{{ item.label }}</span>
+              </span>
+              <i data-lucide="chevron-down" class="h-4 w-4 transition" :class="open && 'rotate-180'"></i>
+            </button>
+            <div x-show="open" x-cloak class="ml-4 space-y-0.5 border-l border-slate-700/60 pl-3">
+              {% for sub in item.children %}
+                <a href="{{ sub.url }}"
+                   class="block rounded-lg px-2.5 py-1.5 text-xs font-medium transition
+                          {% if sub.active %}bg-brand-600 text-white{% else %}text-slate-400 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                  {{ sub.label }}
+                </a>
+              {% endfor %}
+            </div>
+          </div>
+        {% else %}
+          <a href="{{ item.url }}"
+             class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition
+                    {% if item.active %}bg-brand-600 text-white shadow-lg shadow-brand-600/30{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+            <i data-lucide="{{ item.icon }}" class="h-5 w-5"></i>
+            {{ item.label }}
+          </a>
+        {% endif %}
       {% endfor %}
     </nav>
 
-    <div class="m-3 rounded-xl bg-sidebar-hover p-3">
-      <p class="truncate text-sm font-semibold text-white">{{ request.shop.name }}</p>
-      <p class="text-xs text-slate-400">Main Branch</p>
+    <!-- Bottom-left Interactive Store Indicator & Branch Switcher -->
+    <div x-data="{ storeOpen: false, async pickStore(id) {
+           const fd = new FormData();
+           fd.append('store_id', id);
+           const res = await fetch('{% url 'global_store_switch' %}', {
+             method: 'POST',
+             headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+             body: fd
+           });
+           if (res.ok) window.location.reload();
+         } }" class="relative m-3">
+      <button type="button" @click="storeOpen = !storeOpen"
+              class="flex w-full items-center justify-between gap-2 rounded-xl bg-sidebar-hover p-3 text-left transition hover:ring-1 hover:ring-white/20">
+        <div class="min-w-0">
+          <p class="truncate text-sm font-semibold text-white">{{ request.shop.name }}</p>
+          <p class="truncate text-xs text-slate-300">{{ active_store.name|default:"Main Branch" }}</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5 text-slate-400">
+          {% if shop_stores|length > 1 %}
+            <span class="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white">{{ shop_stores|length }}</span>
+          {% endif %}
+          <i data-lucide="chevrons-up-down" class="h-4 w-4"></i>
+        </div>
+      </button>
+
+      <div x-show="storeOpen" x-cloak @click.outside="storeOpen = false"
+           class="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
+        <div class="border-b border-slate-800 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          Switch Store Branch
+        </div>
+        <div class="max-h-52 divide-y divide-slate-800/80 overflow-y-auto">
+          {% for st in shop_stores %}
+            <button type="button" @click="pickStore({{ st.pk }})"
+                    class="flex w-full items-center justify-between px-3 py-2 text-left text-xs transition hover:bg-slate-800
+                           {% if active_store and st.pk == active_store.pk %}bg-brand-600/25 font-semibold text-white{% else %}text-slate-300{% endif %}">
+              <span class="truncate">{{ st.name }}{% if st.code %} ({{ st.code }}){% endif %}</span>
+              {% if active_store and st.pk == active_store.pk %}
+                <span class="text-[10px] text-emerald-400">Active</span>
+              {% endif %}
+            </button>
+          {% endfor %}
+        </div>
+        {% if user_perms.settings %}
+          <a href="{% url 'store_branches' %}"
+             class="block border-t border-slate-800 px-3 py-2 text-center text-[11px] font-semibold text-brand-400 hover:bg-slate-800">
+            Branch Management →
+          </a>
+        {% endif %}
+      </div>
     </div>
   </aside>
 
   <!-- Right side -->
-  <div class="flex min-w-0 flex-1 flex-col">
-    <header class="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6">
+  <div class="flex min-w-0 flex-1 flex-col print:block print:h-auto">
+    {% if impersonation_session %}
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-5 py-2 text-xs font-semibold text-slate-950 print:hidden">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="rounded bg-slate-950 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-400">
+            Support Impersonation · {% if impersonation_session.allow_write %}Read/Write{% else %}Read-Only{% endif %}
+          </span>
+          <span>
+            Viewing <strong>{{ impersonation_session.shop.name }}</strong> as {{ user.username }}
+            (Operator: {{ impersonation_session.operator.username }}) · Reason: {{ impersonation_session.reason }}
+          </span>
+        </div>
+        <form method="post" action="{% url 'platform:exit_impersonation' %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-lg bg-slate-950 px-3 py-1 text-xs font-bold text-white hover:bg-slate-800">
+            Exit Impersonation
+          </button>
+        </form>
+      </div>
+    {% endif %}
+    <header x-data="commandPalette()" @keydown.window="handleKey($event)"
+            class="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6 print:hidden">
       <div class="relative w-full max-w-md">
         <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
-        <input type="search" placeholder="Search products...  (Ctrl + K)"
-               class="w-full rounded-xl border-0 bg-slate-100 py-2.5 pl-10 pr-4 text-sm placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30">
+        <button type="button" @click="openPalette()"
+                class="flex w-full items-center justify-between rounded-xl bg-slate-100 py-2.5 pl-10 pr-3 text-left text-sm text-slate-400 transition hover:bg-slate-200/70">
+          <span>Search products, customers, invoices...</span>
+          <kbd class="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-500">Ctrl+K</kbd>
+        </button>
       </div>
 
-      <div class="flex items-center gap-4">
-        <button type="button" class="rounded-full p-2 text-slate-500 hover:bg-slate-100">
-          <i data-lucide="bell" class="h-5 w-5"></i>
-        </button>
+      <!-- Command Palette Modal (Ctrl+K) -->
+      <div x-show="open" x-cloak class="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4 pt-20">
+        <div @click.outside="open = false"
+             class="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div class="flex items-center gap-2 border-b border-slate-100 px-4 py-3">
+            <i data-lucide="search" class="h-4 w-4 text-slate-400"></i>
+            <input x-ref="cmdInput" type="search" x-model="query" @input.debounce.200ms="search()"
+                   @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter.prevent="go()"
+                   placeholder="Search products, SKU, barcode, customer, invoice #..."
+                   class="w-full border-0 bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none">
+            <button type="button" @click="open = false" class="rounded-lg px-2 py-1 text-xs font-semibold text-slate-400 hover:bg-slate-100">ESC</button>
+          </div>
+
+          <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+            <template x-if="!query.trim()">
+              <div class="p-3">
+                <p class="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Quick Actions</p>
+                <template x-for="(act, idx) in quickActions" :key="act.url">
+                  <a :href="act.url"
+                     :class="activeIdx === idx ? 'bg-brand-50 text-brand-700' : 'text-slate-700 hover:bg-slate-50'"
+                     class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold">
+                    <span x-text="act.title"></span>
+                    <span class="text-[11px] font-normal text-slate-400" x-text="act.subtitle"></span>
+                  </a>
+                </template>
+              </div>
+            </template>
+            <template x-if="query.trim() && items.length">
+              <div class="p-2">
+                <template x-for="(it, idx) in items" :key="it.url + idx">
+                  <a :href="it.url"
+                     :class="activeIdx === idx ? 'bg-brand-50 text-brand-700' : 'text-slate-700 hover:bg-slate-50'"
+                     class="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs">
+                    <div class="min-w-0">
+                      <p class="truncate font-semibold text-slate-900" x-text="it.title"></p>
+                      <p class="truncate text-[11px] text-slate-400" x-text="it.subtitle"></p>
+                    </div>
+                    <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600" x-text="it.kind"></span>
+                  </a>
+                </template>
+              </div>
+            </template>
+            <template x-if="query.trim() && !loading && !items.length">
+              <p class="px-4 py-8 text-center text-xs text-slate-500">No matching products, customers, or invoices.</p>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 sm:gap-4">
+        <!-- Top-bar Active Branch Switcher -->
+        <div x-data="{ open: false, async pickStore(id) {
+               const fd = new FormData();
+               fd.append('store_id', id);
+               const res = await fetch('{% url 'global_store_switch' %}', {
+                 method: 'POST',
+                 headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+                 body: fd
+               });
+               if (res.ok) window.location.reload();
+             } }" class="relative">
+          <button type="button" @click="open = !open"
+                  class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-brand-400 hover:bg-white">
+            <i data-lucide="store" class="h-3.5 w-3.5 text-brand-600"></i>
+            <span class="hidden md:inline text-slate-400 font-medium">Branch:</span>
+            <span class="max-w-[140px] truncate text-slate-900">{{ active_store.name|default:"Main Branch" }}</span>
+            <i data-lucide="chevron-down" class="h-3.5 w-3.5 text-slate-400"></i>
+          </button>
+          <div x-show="open" x-cloak @click.outside="open = false"
+               class="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div class="border-b border-slate-100 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+              Select Active Branch
+            </div>
+            <div class="max-h-56 divide-y divide-slate-100 overflow-y-auto">
+              {% for st in shop_stores %}
+                <button type="button" @click="pickStore({{ st.pk }})"
+                        class="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs transition hover:bg-slate-50
+                               {% if active_store and st.pk == active_store.pk %}bg-brand-50 font-bold text-brand-700{% else %}text-slate-700{% endif %}">
+                  <span class="truncate">{{ st.name }}{% if st.code %} ({{ st.code }}){% endif %}</span>
+                  {% if active_store and st.pk == active_store.pk %}
+                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Active</span>
+                  {% endif %}
+                </button>
+              {% endfor %}
+            </div>
+            {% if user_perms.settings %}
+              <a href="{% url 'store_branches' %}"
+                 class="block border-t border-slate-100 bg-slate-50 px-3.5 py-2.5 text-center text-xs font-semibold text-brand-600 hover:bg-slate-100">
+                Branch Management →
+              </a>
+            {% endif %}
+          </div>
+        </div>
+
+        <div x-data="{ open: false }" class="relative">
+          <button type="button" @click="open = !open" class="relative rounded-full p-2 text-slate-500 hover:bg-slate-100">
+            <i data-lucide="bell" class="h-5 w-5"></i>
+            {% if in_app_alerts %}
+              <span class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500"></span>
+            {% endif %}
+          </button>
+          <div x-show="open" x-cloak @click.outside="open = false"
+               class="absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+            <div class="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+              <span class="text-xs font-bold text-slate-900">Notifications</span>
+              <a href="{% url 'settings_section' 'notifications' %}" class="text-[11px] font-semibold text-brand-600 hover:underline">Settings</a>
+            </div>
+            <div class="divide-y divide-slate-100">
+              {% for a in in_app_alerts %}
+                <a href="{% url a.url_name %}" class="block px-4 py-2.5 text-xs hover:bg-slate-50">
+                  <p class="font-semibold text-slate-900">{{ a.title }}</p>
+                  <p class="mt-0.5 text-slate-500">{{ a.detail }}</p>
+                </a>
+              {% empty %}
+                <p class="px-4 py-4 text-center text-xs text-slate-500">No new notifications.</p>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
         <div class="flex items-center gap-3">
-          <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">{{ user.initials }}</span>
+          {% if user.avatar %}
+            <img src="{{ user.avatar.url }}" alt="{{ user.username }}" class="h-9 w-9 rounded-full object-cover ring-1 ring-slate-200">
+          {% else %}
+            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">{{ user.initials }}</span>
+          {% endif %}
           <span class="hidden leading-tight sm:block">
             <span class="block text-sm font-semibold">{{ user.get_full_name|default:user.username }}</span>
-            <span class="block text-xs text-slate-500">{{ user.get_role_display }}</span>
+            <span class="block text-xs text-slate-500">{{ user.role_label }}</span>
           </span>
         </div>
         <form method="post" action="{% url 'accounts:logout' %}">
@@ -65,11 +301,70 @@
       </div>
     </header>
 
-    <main class="flex-1 overflow-y-auto p-6">
+    <main class="flex-1 overflow-y-auto {% block main_padding %}p-6{% endblock %} print:overflow-visible print:p-0">
       {% block content %}{% endblock %}
     </main>
   </div>
 </div>
-<script>lucide.createIcons();</script>
+<script>
+function commandPalette() {
+  return {
+    open: false,
+    query: "",
+    items: [],
+    loading: false,
+    activeIdx: 0,
+    quickActions: [
+      {% if user_perms.sales %}{ title: "Open POS Terminal", subtitle: "Fast checkout", url: "{% url 'pos' %}" },{% endif %}
+      {% if user_perms.cash_management %}{ title: "Cash Shifts & EOD", subtitle: "Drawer & closing", url: "{% url 'cash_dashboard' %}" },{% endif %}
+      {% if user_perms.products %}{ title: "Products & Inventory", subtitle: "Catalog & stock", url: "{% url 'products' %}" },{% endif %}
+      {% if user_perms.barcode_view %}{ title: "Barcode & Price Tags", subtitle: "Print labels", url: "{% url 'barcode_labels' %}" },{% endif %}
+      {% if user_perms.reports %}{ title: "Analytics Reports", subtitle: "Sales, GST & P&L", url: "{% url 'reports' %}" },{% endif %}
+      {% if user_perms.settings %}{ title: "Store Branch Settings", subtitle: "GST, Receipts, Payments", url: "{% url 'store_settings' %}" },{% endif %}
+    ],
+    openPalette() {
+      this.open = true;
+      this.activeIdx = 0;
+      this.$nextTick(() => this.$refs.cmdInput?.focus());
+    },
+    handleKey(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        this.open ? (this.open = false) : this.openPalette();
+      } else if (e.key === "Escape" && this.open) {
+        this.open = false;
+      }
+    },
+    async search() {
+      const q = this.query.trim();
+      if (!q) { this.items = []; this.activeIdx = 0; return; }
+      this.loading = true;
+      try {
+        const res = await fetch("{% url 'global_search' %}?q=" + encodeURIComponent(q));
+        if (res.ok) {
+          this.items = (await res.json()).results || [];
+          this.activeIdx = 0;
+        }
+      } finally {
+        this.loading = false;
+      }
+    },
+    currentList() {
+      return this.query.trim() ? this.items : this.quickActions;
+    },
+    move(delta) {
+      const len = this.currentList().length;
+      if (!len) return;
+      this.activeIdx = (this.activeIdx + delta + len) % len;
+    },
+    go() {
+      const list = this.currentList();
+      const target = list[this.activeIdx] || list[0];
+      if (target && target.url) window.location.href = target.url;
+    },
+  };
+}
+lucide.createIcons();
+</script>
 </body>
 </html>

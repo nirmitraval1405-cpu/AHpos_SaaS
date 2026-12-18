@@ -1,0 +1,35 @@
+<form @submit.prevent="submitForm($el, '{% url 'settings_save_notifications' %}')"
+      class="rounded-2xl border border-slate-200 bg-white p-6">
+  <div class="border-b border-slate-100 pb-4">
+    <h2 class="text-lg font-bold text-slate-900">Notifications</h2>
+    <p class="text-xs text-slate-500">Choose which store events trigger in-app bell alerts and email notifications.</p>
+  </div>
+
+  <div class="mt-4 divide-y divide-slate-100">
+    {% for field in notification_form %}
+      <label for="{{ field.id_for_label }}" class="flex cursor-pointer items-center justify-between gap-4 py-3.5">
+        <div>
+          <p class="text-sm font-semibold text-slate-800">{{ field.label }}</p>
+          <p class="text-xs text-slate-500">
+            {% if field.name == 'notify_low_stock' %}Alert when product stock falls at or below its reorder level.
+            {% elif field.name == 'notify_new_order' %}Show new POS sales activity in notifications.
+            {% elif field.name == 'notify_daily_summary' %}Receive end-of-day sales summary digest.
+            {% elif field.name == 'notify_payment' %}Alert on recorded customer payments and subscription invoices.
+            {% elif field.name == 'notify_subscription' %}Warn about plan limits, renewals, or canceled subscriptions.
+            {% elif field.name == 'notify_email' %}Deliver enabled notifications to your store email.
+            {% elif field.name == 'notify_in_app' %}Display live alerts in the top notification bell.
+            {% endif %}
+          </p>
+        </div>
+        {{ field }}
+      </label>
+    {% endfor %}
+  </div>
+
+  <div class="mt-6 flex justify-end border-t border-slate-100 pt-4">
+    <button type="submit" :disabled="busy"
+            class="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+      Save Preferences
+    </button>
+  </div>
+</form>

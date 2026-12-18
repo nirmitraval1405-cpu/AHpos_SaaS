@@ -1,0 +1,46 @@
+<form @submit.prevent="submitForm($el, '{% url 'settings_save_general' %}', d => applyTheme(d.theme))"
+      class="rounded-2xl border border-slate-200 bg-white p-6">
+  <div class="border-b border-slate-100 pb-4">
+    <h2 class="text-lg font-bold text-slate-900">General Settings</h2>
+    <p class="text-xs text-slate-500">Application preferences, localization, currency formatting, and appearance for {{ shop.name }}.</p>
+  </div>
+
+  <div class="mt-5 grid gap-4 sm:grid-cols-2">
+    <div>
+      <label class="mb-1.5 block text-xs font-semibold text-slate-700">Language</label>
+      {{ general_form.language }}
+    </div>
+    <div>
+      <label class="mb-1.5 block text-xs font-semibold text-slate-700">Time zone</label>
+      {{ general_form.time_zone }}
+    </div>
+    <div>
+      <label class="mb-1.5 block text-xs font-semibold text-slate-700">Date format</label>
+      {{ general_form.date_format }}
+    </div>
+    <div>
+      <label class="mb-1.5 block text-xs font-semibold text-slate-700">Currency format</label>
+      {{ general_form.currency_code }}
+    </div>
+    <div>
+      <label class="mb-1.5 block text-xs font-semibold text-slate-700">Number format</label>
+      {{ general_form.number_format }}
+    </div>
+    <div>
+      <label class="mb-1.5 block text-xs font-semibold text-slate-700">Default landing page</label>
+      {{ general_form.default_landing_page }}
+    </div>
+    <div class="sm:col-span-2">
+      <label class="mb-1.5 block text-xs font-semibold text-slate-700">Theme</label>
+      {{ general_form.theme }}
+      <p class="mt-1 text-xs text-slate-400">Light, Dark, or follow your operating system preference.</p>
+    </div>
+  </div>
+
+  <div class="mt-6 flex justify-end border-t border-slate-100 pt-4">
+    <button type="submit" :disabled="busy"
+            class="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+      <span x-text="busy ? 'Saving...' : 'Save General Settings'"></span>
+    </button>
+  </div>
+</form>

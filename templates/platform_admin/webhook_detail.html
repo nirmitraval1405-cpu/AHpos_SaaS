@@ -1,0 +1,46 @@
+{% extends "platform_admin/base_platform.html" %}
+{% block title %}{{ ev.event_id }} · Webhook Detail{% endblock %}
+{% block content %}
+<div class="max-w-4xl space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <a href="{% url 'platform:webhooks' %}" class="text-xs font-semibold text-indigo-600 hover:underline">← Back to Webhook Logs</a>
+      <h1 class="mt-1 text-2xl font-bold text-slate-900">{{ ev.event_id }} · {{ ev.provider }} ({{ ev.event_type }})</h1>
+      <p class="text-xs text-slate-500">Status: <strong>{{ ev.get_status_display }}</strong> · Retries: {{ ev.retry_count }} · HTTP {{ ev.response_status|default:"—" }}</p>
+    </div>
+    {% if ev.status != 'success' %}
+      <form method="post" action="{% url 'platform:webhook_retry' ev.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700">
+          Retry Delivery (Idempotent)
+        </button>
+      </form>
+    {% endif %}
+  </div>
+
+  {% if ev.error_message %}
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+      Last Error: {{ ev.error_message }}
+    </div>
+  {% endif %}
+
+  <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+    <h2 class="text-sm font-bold text-slate-900">Redacted Event Payload</h2>
+    <pre class="max-h-72 overflow-auto rounded-xl bg-slate-950 p-4 font-mono text-xs text-emerald-300">{{ ev.payload }}</pre>
+  </div>
+
+  <div class="rounded-2xl border border-slate-200 bg-white p-5">
+    <h2 class="text-sm font-bold text-slate-900">Processing History</h2>
+    <div class="mt-3 divide-y divide-slate-100 text-xs">
+      {% for h in ev.history %}
+        <div class="flex justify-between py-2">
+          <span class="font-mono">{{ h.at }}</span>
+          <span class="font-semibold">{{ h.status }} (HTTP {{ h.response_status|default:"—" }})</span>
+        </div>
+      {% empty %}
+        <p class="py-3 text-slate-500">No retry attempts recorded yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

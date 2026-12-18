@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Record Supplier Payment · AHPOS{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-5" x-data="supplierPaymentApp()">
+  <div class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Record Supplier Payment</h1>
+      <p class="text-sm text-slate-500">
+        {% if fixed_purchase %}
+          Paying against Bill {{ fixed_purchase.bill_no }} ({{ fixed_purchase.supplier.name }})
+        {% else %}
+          Settle an individual supplier bill or auto-allocate across open bills (FIFO).
+        {% endif %}
+      </p>
+    </div>
+    <a href="{% if fixed_purchase %}{% url 'purchase_detail' fixed_purchase.pk %}{% else %}{% url 'payables_dashboard' %}{% endif %}"
+       class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+      ← Back
+    </a>
+  </div>
+
+  <!-- Live Balance Banner -->
+  <div class="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-3">
+    <div>
+      <p class="text-xs text-slate-500">Supplier Payable</p>
+      <p class="mt-0.5 text-lg font-bold text-rose-700" x-text="'₹' + supPayable.toFixed(2)"></p>
+    </div>
+    <div>
+      <p class="text-xs text-slate-500">Available Supplier Credit</p>
+      <p class="mt-0.5 text-lg font-bold text-emerald-700" x-text="'₹' + supCredit.toFixed(2)"></p>
+    </div>
+    <div>
+      <p class="text-xs text-slate-500">Selected Bill Due</p>
+      <p class="mt-0.5 text-lg font-bold text-slate-900" x-text="billDue !== null ? '₹' + billDue.toFixed(2) : 'FIFO'"></p>
+    </div>
+  </div>
+
+  <form method="post" @submit="submitting = true" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+    {% csrf_token %}
+    {{ form.idempotency_key }}
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Supplier *</label>
+        {{ form.supplier }}
+        {% if form.supplier.errors %}<p class="mt-1 text-xs text-rose-600">{{ form.supplier.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Purchase Bill</label>
+        {{ form.purchase }}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Payment Amount (₹) *</label>
+        {{ form.amount }}
+        {% if form.amount.errors %}<p class="mt-1 text-xs text-rose-600">{{ form.amount.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Apply Supplier Credit (₹)</label>
+        {{ form.apply_credit }}
+        <p class="mt-1 text-[11px] text-slate-400">From purchase return credit notes if available.</p>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Payment Method *</label>
+        {{ form.payment_mode }}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Payment Date *</label>
+        {{ form.payment_date }}
+      </div>
+      <div class="sm:col-span-2">
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Reference Number (UTR / Cheque #)</label>
+        {{ form.reference_no }}
+      </div>
+      <div class="sm:col-span-2">
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Notes</label>
+        {{ form.notes }}
+      </div>
+    </div>
+
+    <div class="rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-600">
+      Cash payments automatically record a <strong>Cash Paid Out</strong> entry on your currently open POS Cash Shift (when enabled).
+    </div>
+
+    <div class="flex justify-end gap-3 pt-2">
+      <a href="{% if fixed_purchase %}{% url 'purchase_detail' fixed_purchase.pk %}{% else %}{% url 'payables_dashboard' %}{% endif %}"
+         class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600">Cancel</a>
+      <button type="submit" :disabled="submitting"
+              class="rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
+        <span x-show="!submitting">Save Payment</span>
+        <span x-show="submitting">Processing...</span>
+      </button>
+    </div>
+  </form>
+</div>
+
+{{ suppliers_info|json_script:"sup-pay-info" }}
+{{ bills_info|json_script:"bill-pay-info" }}
+<script>
+function supplierPaymentApp() {
+  const sups = JSON.parse(document.getElementById("sup-pay-info").textContent || "{}");
+  const bills = JSON.parse(document.getElementById("bill-pay-info").textContent || "{}");
+  return {
+    supPayable: 0,
+    supCredit: 0,
+    billDue: null,
+    submitting: false,
+    init() {
+      const supSel = document.querySelector("select[name='supplier']");
+      const billSel = document.querySelector("select[name='purchase']");
+      const amtEl = document.querySelector("input[name='amount']");
+      const sync = () => {
+        const sid = supSel?.value || "";
+        const bid = billSel?.value || "";
+        const s = sups[sid];
+        this.supPayable = s ? s.payable : 0;
+        this.supCredit = s ? s.credit : 0;
+        const b = bills[bid];
+        this.billDue = b ? b.outstanding : null;
+      };
+      supSel?.addEventListener("change", () => {
+        if (billSel && billSel.value && bills[billSel.value]?.supplier_id !== supSel.value) {
+          billSel.value = "";
+        }
+        sync();
+      });
+      billSel?.addEventListener("change", () => {
+        const b = bills[billSel.value];
+        if (b && supSel) {
+          supSel.value = b.supplier_id;
+          if (amtEl) amtEl.value = b.outstanding.toFixed(2);
+        }
+        sync();
+      });
+      sync();
+    }
+  };
+}
+</script>
+{% endblock %}

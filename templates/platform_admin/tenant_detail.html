@@ -1,0 +1,338 @@
+{% extends "platform_admin/base_platform.html" %}
+{% block title %}{{ tenant.name }} · Tenant Control{% endblock %}
+{% block content %}
+<div class="space-y-6" x-data="{ suspendOpen: false, deleteOpen: false, impOpen: false }">
+  <!-- Header & Safeguarded Actions -->
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <div class="flex items-center gap-2 text-xs text-slate-500">
+        <a href="{% url 'platform:tenants' %}" class="hover:text-indigo-600">Tenants</a>
+        <span>/</span>
+        <span>#{{ tenant.pk }}</span>
+      </div>
+      <div class="mt-1 flex flex-wrap items-center gap-2.5">
+        <h1 class="text-2xl font-bold text-slate-900">{{ tenant.name }}</h1>
+        {% if tenant.is_active %}
+          <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">Active</span>
+        {% else %}
+          <span class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">Suspended</span>
+        {% endif %}
+        <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{{ eff.plan.name }} ({{ sub.get_status_display }})</span>
+      </div>
+      {% if tenant.suspension_reason %}
+        <p class="mt-1 text-xs font-medium text-amber-700">Suspension reason: {{ tenant.suspension_reason }}</p>
+      {% endif %}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" @click="impOpen = true"
+              class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800">
+        Access as Tenant
+      </button>
+      {% if tenant.is_active %}
+        <button type="button" @click="suspendOpen = true"
+                class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100">
+          Suspend Tenant
+        </button>
+      {% else %}
+        <form method="post" action="{% url 'platform:tenant_reactivate' tenant.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">
+            Reactivate Tenant
+          </button>
+        </form>
+      {% endif %}
+      <button type="button" @click="deleteOpen = true"
+              class="rounded-xl border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">
+        Delete Tenant
+      </button>
+    </div>
+  </div>
+
+  <!-- Usage & Revenue KPIs -->
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs text-slate-500">Active Users / Limit</p>
+      <p class="mt-1 text-xl font-bold text-slate-900">{{ stats.users_count }} / {{ eff.max_users }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs text-slate-500">Products / Limit</p>
+      <p class="mt-1 text-xl font-bold text-slate-900">{{ stats.products_count }} / {{ eff.max_products }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs text-slate-500">Stores / Limit</p>
+      <p class="mt-1 text-xl font-bold text-slate-900">{{ stats.stores_count }} / {{ eff.max_stores }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs text-slate-500">POS Sales Volume</p>
+      <p class="mt-1 text-xl font-bold text-slate-900">{{ stats.sales_count }} bills</p>
+      <p class="text-[11px] text-slate-400">₹{{ stats.sales_total|floatformat:2 }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs text-slate-500">Trial / Next Billing</p>
+      <p class="mt-1 text-sm font-bold text-slate-900">{{ sub.trial_ends_at|date:"d M Y"|default:"No trial" }}</p>
+      <p class="text-[11px] text-slate-400">Renews: {{ sub.renews_at|date:"d M Y"|default:"—" }}</p>
+    </div>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <!-- Edit Business Profile -->
+    <form method="post" action="{% url 'platform:tenant_edit' tenant.pk %}" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+      {% csrf_token %}
+      <h2 class="text-base font-bold text-slate-900">Business Information</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Business Name</label>
+          <input type="text" name="name" value="{{ tenant.name }}" required class="pos-input">
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">GSTIN</label>
+          <input type="text" name="gst_no" value="{{ tenant.gst_no }}" class="pos-input">
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Email</label>
+          <input type="email" name="email" value="{{ tenant.email }}" class="pos-input">
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Phone</label>
+          <input type="text" name="phone" value="{{ tenant.phone }}" class="pos-input">
+        </div>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Address</label>
+        <textarea name="address" rows="2" class="pos-input">{{ tenant.address }}</textarea>
+      </div>
+      <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700">Save Profile</button>
+    </form>
+
+    <!-- Trial Management -->
+    <div class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+      <h2 class="text-base font-bold text-slate-900">Trial &amp; Lifecycle Controls</h2>
+      <p class="text-xs text-slate-500">Current status: <strong>{{ sub.get_status_display }}</strong> · Plan: <strong>{{ sub.plan.name }}</strong> · Trial ends: <strong>{{ sub.trial_ends_at|date:"d M Y"|default:"None" }}</strong></p>
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <form method="post" action="{% url 'platform:tenant_trial_action' tenant.pk %}" class="space-y-2 rounded-xl border border-slate-200 p-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="extend">
+          <label class="block text-xs font-semibold text-slate-700">Extend / Activate Trial (days)</label>
+          <div class="flex gap-2">
+            <input type="number" name="days" value="14" min="1" class="pos-input">
+            <button type="submit" class="shrink-0 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Extend</button>
+          </div>
+        </form>
+        <form method="post" action="{% url 'platform:tenant_trial_action' tenant.pk %}" class="space-y-2 rounded-xl border border-slate-200 p-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="reduce">
+          <label class="block text-xs font-semibold text-slate-700">Reduce Trial (days)</label>
+          <div class="flex gap-2">
+            <input type="number" name="days" value="3" min="1" class="pos-input">
+            <button type="submit" class="shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Reduce</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <form method="post" action="{% url 'platform:tenant_trial_action' tenant.pk %}" class="flex flex-1 gap-2">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="convert">
+          <select name="plan_id" class="pos-input">
+            {% for p in plans %}
+              <option value="{{ p.pk }}" {% if p.pk == sub.plan_id %}selected{% endif %}>{{ p.name }} (₹{{ p.monthly_price }}/mo)</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">Convert to Paid</button>
+        </form>
+        <form method="post" action="{% url 'platform:tenant_trial_action' tenant.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="disable">
+          <button type="submit" class="rounded-xl border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Disable Trial</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Plan Overrides -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Subscription Plan Overrides</h2>
+        <p class="text-xs text-slate-500">Temporarily or permanently override plan tier, user/product/store quotas, pricing, and feature entitlements.</p>
+      </div>
+      {% if eff.override %}
+        <form method="post" action="{% url 'platform:override_revoke' eff.override.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">
+            Revoke Active Override
+          </button>
+        </form>
+      {% endif %}
+    </div>
+
+    <form method="post" action="{% url 'platform:tenant_override_save' tenant.pk %}" class="grid gap-3 sm:grid-cols-3">
+      {% csrf_token %}
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Override Plan</label>
+        <select name="override_plan" class="pos-input">
+          <option value="">Keep {{ sub.plan.name }}</option>
+          {% for p in plans %}
+            <option value="{{ p.pk }}">{{ p.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Custom Monthly Price (₹)</label>
+        <input type="number" step="0.01" min="0" name="custom_price" placeholder="Optional" class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Discount %</label>
+        <input type="number" step="0.01" min="0" max="100" name="discount_pct" value="0" class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Extra Users</label>
+        <input type="number" min="0" name="extra_users" value="0" class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Extra Products</label>
+        <input type="number" min="0" name="extra_products" value="0" class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Extra Stores / Expiry Date</label>
+        <div class="grid grid-cols-2 gap-2">
+          <input type="number" min="0" name="extra_stores" value="0" placeholder="+Stores" class="pos-input">
+          <input type="date" name="expires_at" class="pos-input">
+        </div>
+      </div>
+      <div class="sm:col-span-2">
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Reason for Override *</label>
+        <input type="text" name="reason" required placeholder="Enterprise promo, migration support, VIP quota boost..." class="pos-input">
+      </div>
+      <div class="flex items-end">
+        <button type="submit" class="w-full rounded-xl bg-slate-900 py-2 text-xs font-bold text-white hover:bg-slate-800">Apply Override</button>
+      </div>
+    </form>
+
+    {% if overrides %}
+      <div class="overflow-x-auto pt-2">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+          <thead class="bg-slate-50 font-semibold text-slate-500">
+            <tr>
+              <th class="px-3 py-2">Date</th>
+              <th class="px-3 py-2">Original → Override</th>
+              <th class="px-3 py-2">Extras / Discount</th>
+              <th class="px-3 py-2">Reason</th>
+              <th class="px-3 py-2">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for ov in overrides %}
+              <tr>
+                <td class="px-3 py-2 text-slate-500">{{ ov.created_at|date:"d M Y" }}</td>
+                <td class="px-3 py-2 font-semibold">{{ ov.original_plan.name }} → {{ ov.override_plan.name|default:"Same" }}</td>
+                <td class="px-3 py-2">+{{ ov.extra_users }}u / +{{ ov.extra_products }}p / +{{ ov.extra_stores }}s · {{ ov.discount_pct }}% off</td>
+                <td class="px-3 py-2 text-slate-600">{{ ov.reason }}</td>
+                <td class="px-3 py-2">{% if ov.is_active %}<span class="text-emerald-700 font-bold">Active</span>{% else %}Revoked{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Users, Branches & Invoices -->
+  <div class="grid gap-6 lg:grid-cols-2">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Tenant Staff ({{ users|length }})</h2></div>
+      <div class="divide-y divide-slate-100 text-xs">
+        {% for u in users %}
+          <div class="flex items-center justify-between px-5 py-2.5">
+            <div>
+              <p class="font-semibold text-slate-900">{{ u.username }} {% if u.email %}<span class="text-slate-400">· {{ u.email }}</span>{% endif %}</p>
+              <p class="text-slate-400">{{ u.store.name|default:"All Branches" }}</p>
+            </div>
+            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700">{{ u.role_label }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Subscription Payment History</h2></div>
+      <div class="divide-y divide-slate-100 text-xs">
+        {% for inv in invoices %}
+          <div class="flex items-center justify-between px-5 py-2.5">
+            <div>
+              <p class="font-mono font-semibold text-slate-900">{{ inv.invoice_no }}</p>
+              <p class="text-slate-400">{{ inv.plan_name }} · {{ inv.issued_at|date:"d M Y" }}</p>
+            </div>
+            <div class="text-right">
+              <p class="font-bold text-slate-900">₹{{ inv.amount }}</p>
+              <p class="uppercase text-[10px] font-semibold text-slate-500">{{ inv.status }}</p>
+            </div>
+          </div>
+        {% empty %}
+          <p class="px-5 py-6 text-center text-slate-500">No subscription invoices yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Impersonation Modal -->
+  <div x-show="impOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+    <div @click.outside="impOpen = false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+      <h3 class="text-base font-bold text-slate-900">Access Tenant Workspace</h3>
+      <p class="mt-1 text-xs text-slate-500">Starts an audited support session for <strong>{{ tenant.name }}</strong> (default read-only for {{ platform_cfg.impersonation_timeout_minutes }} mins). Passwords are never exposed.</p>
+      <form method="post" action="{% url 'platform:impersonate_tenant' tenant.pk %}" class="mt-4 space-y-3">
+        {% csrf_token %}
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Support Reason *</label>
+          <input type="text" name="reason" required placeholder="Investigating GST report discrepancy (Ticket #12)" class="pos-input">
+        </div>
+        {% if platform_cfg.allow_impersonation_writes %}
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+            <input type="checkbox" name="allow_write" value="1" class="rounded text-indigo-600">
+            <span>Allow support write actions (logged)</span>
+          </label>
+        {% endif %}
+        <div class="flex gap-2 pt-2">
+          <button type="button" @click="impOpen = false" class="w-1/2 rounded-xl border border-slate-200 py-2 text-xs font-semibold">Cancel</button>
+          <button type="submit" class="w-1/2 rounded-xl bg-slate-900 py-2 text-xs font-bold text-white">Start Impersonation</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Suspend Modal -->
+  <div x-show="suspendOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+    <div @click.outside="suspendOpen = false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+      <h3 class="text-base font-bold text-slate-900">Suspend {{ tenant.name }}?</h3>
+      <p class="mt-1 text-xs text-slate-500">Users will be blocked from signing in or operating POS until reactivated.</p>
+      <form method="post" action="{% url 'platform:tenant_suspend' tenant.pk %}" class="mt-4 space-y-3">
+        {% csrf_token %}
+        <input type="text" name="reason" required placeholder="Suspension reason (e.g. Non-payment / Abuse)" class="pos-input">
+        <div class="flex gap-2 pt-2">
+          <button type="button" @click="suspendOpen = false" class="w-1/2 rounded-xl border border-slate-200 py-2 text-xs font-semibold">Cancel</button>
+          <button type="submit" class="w-1/2 rounded-xl bg-amber-600 py-2 text-xs font-bold text-white">Suspend Tenant</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Safeguard Modal -->
+  <div x-show="deleteOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+    <div @click.outside="deleteOpen = false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+      <h3 class="text-base font-bold text-red-700">Permanently Delete {{ tenant.name }}?</h3>
+      <p class="mt-1 text-xs text-slate-600">This irreversibly removes all business records. Type exact name <strong>{{ tenant.name }}</strong> to proceed.</p>
+      <form method="post" action="{% url 'platform:tenant_delete' tenant.pk %}" class="mt-4 space-y-3">
+        {% csrf_token %}
+        <input type="text" name="confirm_name" required placeholder="{{ tenant.name }}" class="pos-input">
+        <input type="text" name="reason" placeholder="Reason for deletion" class="pos-input">
+        <div class="flex gap-2 pt-2">
+          <button type="button" @click="deleteOpen = false" class="w-1/2 rounded-xl border border-slate-200 py-2 text-xs font-semibold">Cancel</button>
+          <button type="submit" class="w-1/2 rounded-xl bg-red-600 py-2 text-xs font-bold text-white">Delete Forever</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Purchases · AHPOS{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Purchases</h1>
+      <p class="text-sm text-slate-500">Manage stock-in bills, draft invoices, GST totals, and supplier settlements.</p>
+    </div>
+  </div>
+
+  {% include "purchases/_nav.html" %}
+
+  <form method="get" class="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-5">
+    <input type="text" name="q" value="{{ filters.q }}" placeholder="Search bill #, supplier name or code..."
+           class="rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none lg:col-span-2">
+    <select name="supplier" class="rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none">
+      <option value="">All Suppliers</option>
+      {% for s in suppliers %}
+        <option value="{{ s.pk }}" {% if filters.supplier_id == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" class="rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none">
+      <option value="">All Statuses</option>
+      <option value="unpaid" {% if filters.status == "unpaid" %}selected{% endif %}>Unpaid</option>
+      <option value="partial" {% if filters.status == "partial" %}selected{% endif %}>Partially Paid</option>
+      <option value="overdue" {% if filters.status == "overdue" %}selected{% endif %}>Overdue</option>
+      <option value="paid" {% if filters.status == "paid" %}selected{% endif %}>Fully Paid</option>
+      <option value="draft" {% if filters.status == "draft" %}selected{% endif %}>Draft</option>
+    </select>
+    <div class="flex gap-2">
+      <select name="sort" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none">
+        <option value="date_desc" {% if filters.sort == "date_desc" %}selected{% endif %}>Newest first</option>
+        <option value="date_asc" {% if filters.sort == "date_asc" %}selected{% endif %}>Oldest first</option>
+        <option value="due_asc" {% if filters.sort == "due_asc" %}selected{% endif %}>Due soonest</option>
+        <option value="outstanding_desc" {% if filters.sort == "outstanding_desc" %}selected{% endif %}>Highest due</option>
+        <option value="total_desc" {% if filters.sort == "total_desc" %}selected{% endif %}>Highest total</option>
+      </select>
+      <button class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">Filter</button>
+    </div>
+  </form>
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-5 py-3.5">Bill #</th>
+            <th class="px-5 py-3.5">Supplier</th>
+            <th class="px-5 py-3.5">Bill Date</th>
+            <th class="px-5 py-3.5">Due Date</th>
+            <th class="px-5 py-3.5 text-right">Total</th>
+            <th class="px-5 py-3.5 text-right">Paid</th>
+            <th class="px-5 py-3.5 text-right">Outstanding</th>
+            <th class="px-5 py-3.5">Status</th>
+            <th class="px-5 py-3.5 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for p in purchases %}
+            <tr class="hover:bg-slate-50/70">
+              <td class="px-5 py-3.5 font-mono text-xs font-semibold text-slate-900">
+                <a href="{% url 'purchase_detail' p.pk %}" class="hover:text-brand-600 hover:underline">{{ p.bill_no|default:"—" }}</a>
+                {% if p.is_locked %}
+                  <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">Locked</span>
+                {% endif %}
+              </td>
+              <td class="px-5 py-3.5">
+                <a href="{% url 'supplier_ledger' p.supplier_id %}" class="font-medium text-slate-800 hover:text-brand-600 hover:underline">{{ p.supplier.name }}</a>
+              </td>
+              <td class="px-5 py-3.5 text-slate-600">{{ p.date|date:"d M Y" }}</td>
+              <td class="px-5 py-3.5 text-slate-600">{{ p.due_date|date:"d M Y"|default:"—" }}</td>
+              <td class="px-5 py-3.5 text-right font-semibold text-slate-900">₹{{ p.total|floatformat:2 }}</td>
+              <td class="px-5 py-3.5 text-right text-emerald-700">₹{{ p.paid_amount|floatformat:2 }}</td>
+              <td class="px-5 py-3.5 text-right font-semibold {% if p.outstanding_amount > 0 %}text-rose-700{% else %}text-slate-400{% endif %}">
+                ₹{{ p.outstanding_amount|floatformat:2 }}
+              </td>
+              <td class="px-5 py-3.5">
+                {% if p.payment_status == "paid" %}
+                  <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Fully Paid</span>
+                {% elif p.payment_status == "overdue" %}
+                  <span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">Overdue</span>
+                {% elif p.payment_status == "partial" %}
+                  <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Partially Paid</span>
+                {% elif p.payment_status == "draft" %}
+                  <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">Draft</span>
+                {% else %}
+                  <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">Unpaid</span>
+                {% endif %}
+              </td>
+              <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
+                <a href="{% url 'purchase_detail' p.pk %}" class="text-xs font-semibold text-slate-600 hover:underline">View</a>
+                {% if request.user.role != "cashier" and not p.is_locked %}
+                  <a href="{% url 'purchase_edit' p.pk %}" class="text-xs font-semibold text-brand-600 hover:underline">Edit</a>
+                  {% if p.status == "posted" and p.outstanding_amount > 0 %}
+                    <a href="{% url 'purchase_pay' p.pk %}" class="text-xs font-semibold text-emerald-700 hover:underline">Pay</a>
+                  {% endif %}
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="9" class="px-5 py-8 text-center text-sm text-slate-500">No purchase bills match your filters.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+      <div class="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+        <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        <div class="flex gap-2">
+          {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}&q={{ filters.q|urlencode }}&supplier={{ filters.supplier_id }}&status={{ filters.status }}&sort={{ filters.sort }}" class="rounded-lg border border-slate-200 px-3 py-1 hover:bg-slate-50">Previous</a>
+          {% endif %}
+          {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}&q={{ filters.q|urlencode }}&supplier={{ filters.supplier_id }}&status={{ filters.status }}&sort={{ filters.sort }}" class="rounded-lg border border-slate-200 px-3 py-1 hover:bg-slate-50">Next</a>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

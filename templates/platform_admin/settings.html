@@ -1,0 +1,64 @@
+{% extends "platform_admin/base_platform.html" %}
+{% block title %}Platform Settings · Platform Console{% endblock %}
+{% block content %}
+<div class="max-w-3xl space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Platform Settings &amp; Retention Policy</h1>
+    <p class="text-xs text-slate-500">Global defaults across SaaS trials, impersonation controls, currency, and log pruning.</p>
+  </div>
+
+  <form method="post" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
+    {% csrf_token %}
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Platform Name</label>
+        <input type="text" name="platform_name" value="{{ cfg.platform_name }}" required class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Support Email</label>
+        <input type="email" name="support_email" value="{{ cfg.support_email }}" required class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Default Trial Days</label>
+        <input type="number" name="default_trial_days" value="{{ cfg.default_trial_days }}" min="1" class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Default Currency</label>
+        <select name="default_currency" class="pos-input">
+          <option value="INR" {% if cfg.default_currency == 'INR' %}selected{% endif %}>INR (₹)</option>
+          <option value="USD" {% if cfg.default_currency == 'USD' %}selected{% endif %}>USD ($)</option>
+          <option value="EUR" {% if cfg.default_currency == 'EUR' %}selected{% endif %}>EUR (€)</option>
+        </select>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Error &amp; Webhook Log Retention (days)</label>
+        <input type="number" name="log_retention_days" value="{{ cfg.log_retention_days }}" min="7" class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Impersonation Timeout (minutes)</label>
+        <input type="number" name="impersonation_timeout_minutes" value="{{ cfg.impersonation_timeout_minutes }}" min="5" class="pos-input">
+      </div>
+    </div>
+
+    <div class="space-y-2 pt-2">
+      <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+        <input type="checkbox" name="allow_impersonation_writes" {% if cfg.allow_impersonation_writes %}checked{% endif %} class="rounded text-indigo-600">
+        <span>Allow optional write mode during support impersonation (off by default = strictly read-only)</span>
+      </label>
+      <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+        <input type="checkbox" name="maintenance_mode" {% if cfg.maintenance_mode %}checked{% endif %} class="rounded text-indigo-600">
+        <span>Enable platform maintenance flag</span>
+      </label>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+      <button type="submit" name="action" value="save" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700">
+        Save Platform Settings
+      </button>
+      <button type="submit" name="action" value="prune_logs" class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+        Prune Logs Older Than {{ cfg.log_retention_days }} Days
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}

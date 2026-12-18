@@ -1,0 +1,20 @@
+<div>
+  <label for="{{ field.id_for_label }}" class="mb-1.5 block text-sm font-medium text-slate-800">{{ field.label }}</label>
+  {% if field.name == "barcode" %}
+    <div class="flex gap-2">
+      {{ field }}
+      <button type="button" id="generate-barcode-btn"
+              data-url="{% url 'barcode_generate' %}"
+              data-target="{{ field.id_for_label }}"
+              class="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100">
+        Generate
+      </button>
+    </div>
+  {% else %}
+    {{ field }}
+  {% endif %}
+  {% if field.help_text %}
+    <p class="mt-1.5 text-xs text-slate-500">{{ field.help_text }}</p>
+  {% endif %}
+  {% for error in field.errors %}<p class="mt-1 text-xs text-red-600">{{ error }}</p>{% endfor %}
+</div>

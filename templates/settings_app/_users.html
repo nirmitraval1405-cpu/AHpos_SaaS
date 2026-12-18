@@ -1,0 +1,169 @@
+<div class="space-y-5">
+  <div class="rounded-2xl border border-slate-200 bg-white p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">User Management &amp; Permissions</h2>
+        <p class="text-xs text-slate-500">
+          {{ user_count }} / {{ subscription.plan.max_users }} active users on {{ subscription.plan.name }} plan
+          {% if not can_see_all_branches %} · Showing staff for <strong>{{ active_store.name }}</strong> only{% endif %}.
+        </p>
+      </div>
+      <button type="button" @click="openAddUser()"
+              class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">
+        + Add user
+      </button>
+    </div>
+
+    <div class="mt-4 overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">User</th>
+            <th class="px-4 py-3">Branch</th>
+            <th class="px-4 py-3">Role</th>
+            <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3">Last Login</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <template x-for="u in users" :key="u.id">
+            <tr class="hover:bg-slate-50/70">
+              <td class="px-4 py-3">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white" x-text="u.initials"></span>
+                  <div>
+                    <p class="font-semibold text-slate-900" x-text="u.full_name"></p>
+                    <p class="text-xs text-slate-500" x-text="u.username + (u.email ? ' · ' + u.email : '')"></p>
+                  </div>
+                </div>
+              </td>
+              <td class="px-4 py-3">
+                <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700" x-text="u.store_name"></span>
+              </td>
+              <td class="px-4 py-3">
+                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700" x-text="u.role_label"></span>
+              </td>
+              <td class="px-4 py-3">
+                <span class="rounded-full px-2.5 py-0.5 text-xs font-medium"
+                      :class="u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+                      x-text="u.is_active ? 'Active' : 'Inactive'"></span>
+              </td>
+              <td class="px-4 py-3 text-xs text-slate-500" x-text="u.last_login"></td>
+              <td class="px-4 py-3 text-right">
+                <div class="inline-flex items-center gap-3 text-xs font-semibold">
+                  <button type="button" @click="openEditUser(u)" class="text-brand-600 hover:underline">Edit &amp; Permissions</button>
+                  <button type="button" @click="openResetPwd(u)" class="text-slate-600 hover:underline">Reset password</button>
+                  <button type="button" @click="deleteStaffUser(u)" class="text-red-600 hover:underline">Delete</button>
+                </div>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Add / Edit User + Permissions Matrix Modal -->
+  <div x-show="userModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="userModal = false" class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+        <h3 class="text-base font-bold text-slate-900" x-text="userForm.id ? 'Edit User & Permissions' : 'Add New User'"></h3>
+        <button type="button" @click="userModal = false" class="text-slate-400 hover:text-slate-600">✕</button>
+      </div>
+
+      <div class="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Username</label>
+            <input type="text" x-model="userForm.username" class="pos-input">
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Email</label>
+            <input type="email" x-model="userForm.email" class="pos-input">
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">First name</label>
+            <input type="text" x-model="userForm.first_name" class="pos-input">
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Last name</label>
+            <input type="text" x-model="userForm.last_name" class="pos-input">
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Phone</label>
+            <input type="text" x-model="userForm.phone" class="pos-input">
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700" x-text="userForm.id ? 'New password (optional)' : 'Password'"></label>
+            <input type="password" x-model="userForm.password" class="pos-input">
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Role</label>
+            <select x-model="userForm.role" @change="onRoleChange()" class="pos-input">
+              {% for val, label in role_choices %}
+                <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Assigned Branch</label>
+            <select x-model="userForm.store_id" {% if not can_see_all_branches %}disabled{% endif %} class="pos-input disabled:bg-slate-100">
+              {% if can_see_all_branches %}
+                <option value="" x-show="userForm.role === 'owner' || userForm.role === 'admin'">All Branches (Owner / Admin)</option>
+              {% endif %}
+              {% for st in stores %}
+                <option value="{{ st.pk }}">{{ st.name }}{% if st.code %} ({{ st.code }}){% endif %}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div x-show="userForm.role === 'custom'" class="sm:col-span-2">
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Custom role name</label>
+            <input type="text" x-model="userForm.custom_role_name" placeholder="e.g. Store Supervisor" class="pos-input">
+          </div>
+        </div>
+
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+          <input type="checkbox" x-model="userForm.is_active" class="h-4 w-4 rounded border-slate-300 text-brand-600">
+          <span>Active account</span>
+        </label>
+
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Module Permissions</p>
+          <p class="mt-0.5 text-[11px] text-slate-400">Owner and Admin roles automatically have full access.</p>
+          <div class="mt-3 grid gap-2 sm:grid-cols-2">
+            {% for mod_key, mod_label in permission_modules %}
+              <label class="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700">
+                <span>{{ mod_label }}</span>
+                <input type="checkbox" x-model="userForm.permissions['{{ mod_key }}']"
+                       :disabled="userForm.role === 'owner' || userForm.role === 'admin'"
+                       class="h-4 w-4 rounded border-slate-300 text-brand-600">
+              </label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">
+        <button type="button" @click="userModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700">Cancel</button>
+        <button type="button" @click="saveStaffUser()" :disabled="busy"
+                class="rounded-xl bg-brand-600 px-5 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+          Save User
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset Password Modal -->
+  <div x-show="resetPwdModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="resetPwdModal = false" class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+      <h3 class="text-base font-bold text-slate-900">Reset Password</h3>
+      <p class="mt-1 text-xs text-slate-500">Set a new password for <strong x-text="resetTarget?.username"></strong>.</p>
+      <input type="password" x-model="resetPwd" placeholder="New password" class="pos-input mt-4">
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" @click="resetPwdModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700">Cancel</button>
+        <button type="button" @click="submitResetPwd()" :disabled="busy" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white">Update Password</button>
+      </div>
+    </div>
+  </div>
+</div>

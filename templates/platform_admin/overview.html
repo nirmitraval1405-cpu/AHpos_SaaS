@@ -1,0 +1,226 @@
+{% extends "platform_admin/base_platform.html" %}
+{% block title %}Operator Overview · {{ platform_config.platform_name }}{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <!-- Header + Date Range Filters -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Platform Overview</h1>
+      <p class="text-xs text-slate-500">Live multi-tenant SaaS telemetry from {{ start_date }} to {{ end_date }}</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="?range=7d" class="rounded-xl px-3 py-1.5 text-xs font-semibold {% if range_key == '7d' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:bg-slate-50{% endif %}">Last 7d</a>
+      <a href="?range=30d" class="rounded-xl px-3 py-1.5 text-xs font-semibold {% if range_key == '30d' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:bg-slate-50{% endif %}">Last 30d</a>
+      <a href="?range=90d" class="rounded-xl px-3 py-1.5 text-xs font-semibold {% if range_key == '90d' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:bg-slate-50{% endif %}">Last 90d</a>
+      <a href="?range=12m" class="rounded-xl px-3 py-1.5 text-xs font-semibold {% if range_key == '12m' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:bg-slate-50{% endif %}">12 Months</a>
+      <form method="get" class="flex items-center gap-1.5">
+        <input type="hidden" name="range" value="custom">
+        <input type="date" name="from" value="{{ start_date }}" class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs">
+        <input type="date" name="to" value="{{ end_date }}" class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs">
+        <button type="submit" class="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">Apply</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 11 Required KPI Cards -->
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Total Registered Tenants</p>
+      <p class="mt-1 text-2xl font-bold text-slate-900">{{ metrics.kpis.total_tenants }}</p>
+    </div>
+    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4">
+      <p class="text-xs font-medium text-emerald-700">Active Tenants</p>
+      <p class="mt-1 text-2xl font-bold text-emerald-800">{{ metrics.kpis.active_tenants }}</p>
+    </div>
+    <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
+      <p class="text-xs font-medium text-indigo-700">Trial Tenants</p>
+      <p class="mt-1 text-2xl font-bold text-indigo-800">{{ metrics.kpis.trial_tenants }}</p>
+    </div>
+    <div class="rounded-2xl border border-amber-200 bg-amber-50/40 p-4">
+      <p class="text-xs font-medium text-amber-700">Suspended Tenants</p>
+      <p class="mt-1 text-2xl font-bold text-amber-800">{{ metrics.kpis.suspended_tenants }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Monthly Recurring Revenue (MRR)</p>
+      <p class="mt-1 text-2xl font-bold text-slate-900">₹{{ metrics.kpis.mrr|floatformat:2 }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Annual Recurring Revenue (ARR)</p>
+      <p class="mt-1 text-2xl font-bold text-slate-900">₹{{ metrics.kpis.arr|floatformat:2 }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">New Registrations (Period)</p>
+      <p class="mt-1 text-2xl font-bold text-slate-900">{{ metrics.kpis.new_registrations }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Cancelled / Churn Rate</p>
+      <p class="mt-1 text-2xl font-bold text-slate-900">{{ metrics.kpis.canceled_subs }} <span class="text-sm font-medium text-slate-500">({{ metrics.kpis.churn_rate }}%)</span></p>
+    </div>
+    <div class="rounded-2xl border border-rose-200 bg-rose-50/40 p-4">
+      <p class="text-xs font-medium text-rose-700">Failed Payments</p>
+      <p class="mt-1 text-2xl font-bold text-rose-800">{{ metrics.kpis.failed_payments }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4">
+      <p class="text-xs font-medium text-slate-500">Pending Support Requests</p>
+      <p class="mt-1 text-2xl font-bold text-slate-900">{{ metrics.kpis.pending_support }}</p>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-2">
+      <p class="text-xs font-medium text-slate-500">Trial-to-Paid Conversion Rate</p>
+      <div class="mt-1 flex items-baseline gap-3">
+        <p class="text-2xl font-bold text-emerald-700">{{ metrics.kpis.trial_conversion_rate }}%</p>
+        <p class="text-xs text-slate-500">{{ metrics.kpis.converted_trials }} converted of {{ metrics.kpis.total_trial_cohort }} trialed</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Row 1: MRR & ARR Growth + Collected Monthly Revenue -->
+  <div class="grid gap-6 lg:grid-cols-2" x-data="overviewCharts()">
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">MRR &amp; ARR Growth Trend</h2>
+          <p class="text-xs text-slate-500">Normalized recurring revenue over selected window</p>
+        </div>
+        <div class="inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px] font-semibold">
+          <button type="button" @click="revMode = 'mrr'" :class="revMode === 'mrr' ? 'bg-indigo-600 text-white' : 'text-slate-600'" class="rounded-md px-2 py-1">MRR</button>
+          <button type="button" @click="revMode = 'arr'" :class="revMode === 'arr' ? 'bg-indigo-600 text-white' : 'text-slate-600'" class="rounded-md px-2 py-1">ARR</button>
+        </div>
+      </div>
+      <div class="mt-4 h-44 flex items-end gap-2">
+        <template x-for="pt in series" :key="pt.label">
+          <div class="flex flex-1 flex-col items-center gap-1.5">
+            <span class="text-[10px] font-semibold text-slate-600" x-text="'₹' + Math.round(revMode === 'mrr' ? pt.mrr : pt.arr)"></span>
+            <div class="w-full rounded-t-lg bg-indigo-500/90 transition-all"
+                 :style="'height:' + barPct(revMode === 'mrr' ? pt.mrr : pt.arr, maxMrrArr()) + '%'"></div>
+            <span class="text-[10px] text-slate-400" x-text="pt.label"></span>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Collected Monthly Revenue &amp; New Registrations</h2>
+          <p class="text-xs text-slate-500">Actual billed cash vs tenant signups</p>
+        </div>
+        <div class="inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px] font-semibold">
+          <button type="button" @click="actMode = 'revenue'" :class="actMode === 'revenue' ? 'bg-emerald-600 text-white' : 'text-slate-600'" class="rounded-md px-2 py-1">Revenue</button>
+          <button type="button" @click="actMode = 'registrations'" :class="actMode === 'registrations' ? 'bg-emerald-600 text-white' : 'text-slate-600'" class="rounded-md px-2 py-1">Signups</button>
+        </div>
+      </div>
+      <div class="mt-4 h-44 flex items-end gap-2">
+        <template x-for="pt in series" :key="'r' + pt.label">
+          <div class="flex flex-1 flex-col items-center gap-1.5">
+            <span class="text-[10px] font-semibold text-slate-600"
+                  x-text="actMode === 'revenue' ? ('₹' + Math.round(pt.revenue)) : pt.registrations"></span>
+            <div class="w-full rounded-t-lg bg-emerald-500/90 transition-all"
+                 :style="'height:' + barPct(actMode === 'revenue' ? pt.revenue : pt.registrations, actMode === 'revenue' ? maxRev() : maxReg()) + '%'"></div>
+            <span class="text-[10px] text-slate-400" x-text="pt.label"></span>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Row 2: Plan Distribution & Active vs Churned -->
+  <div class="grid gap-6 lg:grid-cols-2">
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+      <h2 class="text-sm font-bold text-slate-900">Subscription Distribution by Plan</h2>
+      <div class="mt-4 space-y-3">
+        {% for row in metrics.plan_distribution %}
+          <div>
+            <div class="flex justify-between text-xs font-semibold text-slate-700">
+              <span>{{ row.name }}</span>
+              <span>{{ row.count }} tenants ({{ row.pct }}%)</span>
+            </div>
+            <div class="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div class="h-full rounded-full bg-indigo-600" style="width: {{ row.pct }}%"></div>
+            </div>
+          </div>
+        {% empty %}
+          <p class="text-xs text-slate-500">No active subscriptions yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+      <h2 class="text-sm font-bold text-slate-900">Active vs Churned Tenants</h2>
+      <div class="mt-4 grid grid-cols-2 gap-4">
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+          <p class="text-xs font-semibold text-emerald-700">Active</p>
+          <p class="mt-1 text-3xl font-bold text-emerald-800">{{ metrics.kpis.active_tenants }}</p>
+        </div>
+        <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-center">
+          <p class="text-xs font-semibold text-rose-700">Suspended &amp; Cancelled</p>
+          <p class="mt-1 text-3xl font-bold text-rose-800">{{ metrics.kpis.churned_tenants }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Tenants & Audit Trail -->
+  <div class="grid gap-6 lg:grid-cols-2">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+        <h2 class="text-sm font-bold text-slate-900">Recent Tenants</h2>
+        <a href="{% url 'platform:tenants' %}" class="text-xs font-semibold text-indigo-600 hover:underline">View all →</a>
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% for sh in recent_tenants %}
+          <a href="{% url 'platform:tenant_detail' sh.pk %}" class="flex items-center justify-between px-5 py-3 text-xs hover:bg-slate-50">
+            <div>
+              <p class="font-semibold text-slate-900">{{ sh.name }}</p>
+              <p class="text-slate-400">ID #{{ sh.pk }} · {{ sh.created_at|date:"d M Y" }}</p>
+            </div>
+            <span class="rounded-full px-2.5 py-0.5 font-semibold {% if sh.is_active %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+              {% if sh.is_active %}Active{% else %}Suspended{% endif %}
+            </span>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+        <h2 class="text-sm font-bold text-slate-900">Recent Operator Actions</h2>
+        <a href="{% url 'platform:audit' %}" class="text-xs font-semibold text-indigo-600 hover:underline">Full audit →</a>
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% for log in recent_audit %}
+          <div class="flex items-center justify-between px-5 py-3 text-xs">
+            <div>
+              <p class="font-semibold text-slate-900">{{ log.action }} · {{ log.target_label }}</p>
+              <p class="text-slate-400">{{ log.admin_user.username|default:"system" }} · {{ log.created_at|date:"d M Y H:i" }}</p>
+            </div>
+            <span class="font-mono text-[11px] text-slate-500">{{ log.target_type }}</span>
+          </div>
+        {% empty %}
+          <p class="px-5 py-6 text-center text-xs text-slate-500">No operator audit entries yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ metrics.series|json_script:"platform-series-data" }}
+<script>
+function overviewCharts() {
+  const series = JSON.parse(document.getElementById("platform-series-data").textContent || "[]");
+  return {
+    series,
+    revMode: "mrr",
+    actMode: "revenue",
+    maxMrrArr() {
+      return Math.max(1, ...this.series.map(p => this.revMode === "mrr" ? p.mrr : p.arr));
+    },
+    maxRev() { return Math.max(1, ...this.series.map(p => p.revenue)); },
+    maxReg() { return Math.max(1, ...this.series.map(p => p.registrations)); },
+    barPct(val, max) {
+      if (!val || val <= 0) return 4;
+      return Math.max(8, Math.round((val / max) * 100));
+    },
+  };
+}
+</script>
+{% endblock %}

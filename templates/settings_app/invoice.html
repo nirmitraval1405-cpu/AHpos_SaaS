@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Invoice {{ inv.invoice_no }} · AH POS{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-6 text-sm">
+  <div class="flex items-start justify-between border-b border-slate-200 pb-4">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900">AH POS SaaS Billing</h1>
+      <p class="text-xs text-slate-500">Billed to: {{ shop.name }}</p>
+      {% if shop.gst_no %}<p class="text-xs text-slate-500">GSTIN: {{ shop.gst_no }}</p>{% endif %}
+    </div>
+    <div class="text-right">
+      <p class="font-mono text-base font-bold text-slate-900">{{ inv.invoice_no }}</p>
+      <p class="text-xs text-slate-500">{{ inv.issued_at|date:"d M Y" }}</p>
+    </div>
+  </div>
+
+  <table class="mt-5 w-full text-left text-xs">
+    <thead class="border-b border-slate-200 text-slate-500">
+      <tr>
+        <th class="py-2">Description</th>
+        <th class="py-2">Cycle</th>
+        <th class="py-2 text-right">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="border-b border-slate-100">
+        <td class="py-3 font-semibold text-slate-900">{{ inv.plan_name }} Plan</td>
+        <td class="py-3 capitalize text-slate-600">{{ inv.billing_cycle }}</td>
+        <td class="py-3 text-right font-bold text-slate-900">₹{{ inv.amount }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="mt-4 flex items-center justify-between text-xs text-slate-500">
+    <span>Status: <strong class="uppercase text-slate-800">{{ inv.status }}</strong></span>
+    <span class="text-base font-bold text-slate-900">Total: ₹{{ inv.amount }}</span>
+  </div>
+
+  <div class="mt-6 flex items-center gap-3 print:hidden">
+    <button type="button" onclick="window.print()" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white">Print / Save PDF</button>
+    <a href="{% url 'settings_section' 'billing' %}" class="text-xs font-semibold text-slate-600 hover:underline">← Back to Billing</a>
+  </div>
+</div>
+{% endblock %}

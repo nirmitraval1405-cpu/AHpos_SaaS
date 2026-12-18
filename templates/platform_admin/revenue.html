@@ -1,0 +1,85 @@
+{% extends "platform_admin/base_platform.html" %}
+{% block title %}Revenue & Billing · Platform Console{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Revenue &amp; Billing Management</h1>
+    <p class="text-xs text-slate-500">Normalized recurring SaaS revenue (MRR/ARR) separate from collected invoice cash.</p>
+  </div>
+
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4"><p class="text-xs font-medium text-indigo-700">Projected MRR</p><p class="mt-1 text-2xl font-bold text-indigo-900">₹{{ mrr|floatformat:2 }}</p></div>
+    <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4"><p class="text-xs font-medium text-indigo-700">Projected ARR</p><p class="mt-1 text-2xl font-bold text-indigo-900">₹{{ arr|floatformat:2 }}</p></div>
+    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4"><p class="text-xs font-medium text-emerald-700">Collected Total ({{ paid_count }} Paid)</p><p class="mt-1 text-2xl font-bold text-emerald-900">₹{{ total_revenue|floatformat:2 }}</p></div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4"><p class="text-xs font-medium text-slate-500">Pending ({{ pending_count }}) · Failed ({{ failed_count }})</p><p class="mt-1 text-xl font-bold text-slate-900">₹{{ pending_total|floatformat:2 }}</p></div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4"><p class="text-xs font-medium text-slate-500">Refunds Issued</p><p class="mt-1 text-xl font-bold text-rose-700">₹{{ refunds_total|floatformat:2 }}</p></div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4"><p class="text-xs font-medium text-slate-500">Discounts Granted</p><p class="mt-1 text-xl font-bold text-slate-900">₹{{ total_discounts|floatformat:2 }}</p></div>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Monthly Collected Breakdown</h2></div>
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold text-slate-500"><tr><th class="px-4 py-2.5">Month</th><th class="px-4 py-2.5 text-right">Invoices</th><th class="px-4 py-2.5 text-right">Collected</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for row in monthly_breakdown %}
+            <tr><td class="px-4 py-2.5 font-medium">{{ row.month|date:"M Y" }}</td><td class="px-4 py-2.5 text-right">{{ row.count }}</td><td class="px-4 py-2.5 text-right font-bold">₹{{ row.collected|floatformat:2 }}</td></tr>
+          {% empty %}
+            <tr><td colspan="3" class="px-4 py-4 text-center text-slate-500">No paid invoices yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Yearly Collected Breakdown</h2></div>
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold text-slate-500"><tr><th class="px-4 py-2.5">Year</th><th class="px-4 py-2.5 text-right">Invoices</th><th class="px-4 py-2.5 text-right">Collected</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for row in yearly_breakdown %}
+            <tr><td class="px-4 py-2.5 font-medium">{{ row.year|date:"Y" }}</td><td class="px-4 py-2.5 text-right">{{ row.count }}</td><td class="px-4 py-2.5 text-right font-bold">₹{{ row.collected|floatformat:2 }}</td></tr>
+          {% empty %}
+            <tr><td colspan="3" class="px-4 py-4 text-center text-slate-500">No yearly data yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">All Subscription Invoices</h2></div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold text-slate-500">
+          <tr><th class="px-4 py-3">Invoice #</th><th class="px-4 py-3">Tenant</th><th class="px-4 py-3">Plan</th><th class="px-4 py-3">Issued</th><th class="px-4 py-3 text-right">Amount</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Update</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for inv in page_obj %}
+            <tr>
+              <td class="px-4 py-3 font-mono font-semibold">{{ inv.invoice_no }}</td>
+              <td class="px-4 py-3">{{ inv.shop.name }}</td>
+              <td class="px-4 py-3">{{ inv.plan_name }} ({{ inv.billing_cycle }})</td>
+              <td class="px-4 py-3 text-slate-500">{{ inv.issued_at|date:"d M Y" }}</td>
+              <td class="px-4 py-3 text-right font-bold">{{ inv.currency }} {{ inv.amount|floatformat:2 }}</td>
+              <td class="px-4 py-3 uppercase font-semibold">{{ inv.status }}</td>
+              <td class="px-4 py-3 text-right">
+                <form method="post" action="{% url 'platform:invoice_status_update' inv.pk %}" class="inline-flex gap-1.5">
+                  {% csrf_token %}
+                  <select name="status" class="rounded-lg border border-slate-200 px-2 py-1 text-xs">
+                    <option value="paid" {% if inv.status == 'paid' %}selected{% endif %}>Paid</option>
+                    <option value="pending" {% if inv.status == 'pending' %}selected{% endif %}>Pending</option>
+                    <option value="failed" {% if inv.status == 'failed' %}selected{% endif %}>Failed</option>
+                    <option value="refunded" {% if inv.status == 'refunded' %}selected{% endif %}>Refunded</option>
+                  </select>
+                  <button type="submit" class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white">Save</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No subscription invoices yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

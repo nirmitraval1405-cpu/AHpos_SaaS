@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="text-2xl font-bold">Sales</h1>
+<div class="mt-5 divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+  {% for s in sales %}
+    <a href="{% url 'sale_detail' s.pk %}" class="flex justify-between px-5 py-3 text-sm">
+      <span>{{ s.invoice_no }}, {{ s.created_at|date:"d M, h:i A" }} {% if s.is_void %}(void){% endif %}</span>
+      <span class="font-semibold">₹{{ s.total }}</span>
+    </a>
+  {% empty %}
+    <p class="px-5 py-4 text-sm text-slate-500">No sales yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

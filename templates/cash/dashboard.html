@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+{% block title %}Cash Shifts · AH POS{% endblock %}
+{% block content %}
+<div x-data="{
+       moveOpen: false,
+       moveType: 'cash_in',
+       reason: '',
+       customReason: '',
+       openMove(type) {
+         this.moveType = type;
+         this.reason = '';
+         this.customReason = '';
+         this.moveOpen = true;
+       }
+     }" class="space-y-6">
+
+  <!-- Header -->
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h1 class="text-2xl font-bold text-slate-900">Cash Shift Management</h1>
+        {% if active_shift %}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+            {{ active_shift.get_status_display }} · {{ active_shift.shift_code }}
+          </span>
+        {% elif last_closing and last_closing.review_status == 'requires_review' %}
+          <span class="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+            Last Shift Requires Review ({{ last_closing.shift.shift_code }})
+          </span>
+        {% else %}
+          <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">No Open Shift</span>
+        {% endif %}
+        {% if pending_review_count %}
+          <span class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+            {{ pending_review_count }} Requires Review
+          </span>
+        {% endif %}
+      </div>
+      <p class="mt-1 text-sm text-slate-500">{{ store.name }} · Track opening float, drawer movements, and EOD reconciliation.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      {% if active_shift %}
+        {% if store_cfg.enable_cash_in %}
+          <button type="button" @click="openMove('cash_in')"
+                  class="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+            + Cash In
+          </button>
+        {% endif %}
+        {% if store_cfg.enable_cash_out %}
+          <button type="button" @click="openMove('cash_out')"
+                  class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100">
+            − Cash Out
+          </button>
+        {% endif %}
+        {% if store_cfg.enable_closing_reconciliation %}
+          <a href="{% url 'cash_shift_close' active_shift.pk %}"
+             class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700">
+            Close Shift (EOD)
+          </a>
+        {% endif %}
+      {% else %}
+        <a href="{% url 'cash_shift_open' %}"
+           class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700">
+          Start New Shift
+        </a>
+      {% endif %}
+      {% if store_cfg.allow_multiple_open_shifts and active_shift %}
+        <a href="{% url 'cash_shift_open' %}"
+           class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          + Start Another Shift
+        </a>
+      {% endif %}
+      <a href="{% url 'cash_history' %}"
+         class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        Shift History
+      </a>
+      {% if can_audit %}
+        {% if entitlements.features.cash_audit %}
+          <a href="{% url 'cash_audit' %}"
+             class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            Cashier Audit
+          </a>
+        {% else %}
+          <a href="{% url 'settings_section' 'billing' %}"
+             class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100">
+            Cashier Audit · Pro
+          </a>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+
+  {% if active_shift and summary %}
+    <!-- Summary KPI Cards -->
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div class="rounded-2xl border border-slate-200 bg-white p-4">
+        <p class="text-xs font-medium text-slate-500">Shift Status</p>
+        <p class="mt-1 text-lg font-bold text-emerald-700">{{ active_shift.get_status_display }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-400">{{ active_shift.cashier.get_full_name|default:active_shift.cashier.username }}</p>
+      </div>
+      <div class="rounded-2xl border border-slate-200 bg-white p-4">
+        <p class="text-xs font-medium text-slate-500">Opening Float</p>
+        <p class="mt-1 text-lg font-bold text-slate-900">₹{{ summary.opening_float }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-400">{{ active_shift.opened_at|date:"d M, h:i A" }}</p>
+      </div>
+      <div class="rounded-2xl border border-slate-200 bg-white p-4">
+        <p class="text-xs font-medium text-slate-500">Cash Sales</p>
+        <p class="mt-1 text-lg font-bold text-slate-900">₹{{ summary.cash_sales }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-400">{{ summary.total_bills }} bill{{ summary.total_bills|pluralize }}</p>
+      </div>
+      <div class="rounded-2xl border border-slate-200 bg-white p-4">
+        <p class="text-xs font-medium text-slate-500">Cash In + Receipts</p>
+        <p class="mt-1 text-lg font-bold text-emerald-700">+₹{{ summary.cash_in|add:summary.credit_receipts }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-400">Other receipts: ₹{{ summary.other_cash_receipts }}</p>
+      </div>
+      <div class="rounded-2xl border border-slate-200 bg-white p-4">
+        <p class="text-xs font-medium text-slate-500">Cash Out &amp; Refunds</p>
+        <p class="mt-1 text-lg font-bold text-rose-700">−₹{{ summary.cash_out|add:summary.cash_paid_out|add:summary.cash_refunds }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-400">Refunds: ₹{{ summary.cash_refunds }}</p>
+      </div>
+      <div class="rounded-2xl border border-brand-200 bg-brand-50/60 p-4">
+        <p class="text-xs font-semibold text-brand-700">Expected Drawer Cash</p>
+        <p class="mt-1 text-xl font-bold text-slate-900">₹{{ summary.expected_cash }}</p>
+        <p class="mt-0.5 text-[11px] text-slate-500">Non-cash: ₹{{ summary.non_cash_sales }}</p>
+      </div>
+    </div>
+
+    <!-- Activity Grid -->
+    <div class="grid gap-5 lg:grid-cols-12">
+      <!-- Recent Cash In / Out / Refunds -->
+      <div class="space-y-5 lg:col-span-6">
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+            <h2 class="text-sm font-bold text-slate-900">Recent Cash In &amp; Credit Receipts</h2>
+            <div class="flex gap-2">
+              <button type="button" @click="openMove('cash_in')" class="text-xs font-semibold text-emerald-700 hover:underline">+ Cash In</button>
+              <button type="button" @click="openMove('credit_receipt')" class="text-xs font-semibold text-brand-600 hover:underline">+ Credit Receipt</button>
+            </div>
+          </div>
+          <div class="divide-y divide-slate-100">
+            {% for m in recent_cash_in %}
+              <div class="flex items-center justify-between px-5 py-3 text-xs">
+                <div>
+                  <p class="font-semibold text-slate-900">{{ m.reason }}</p>
+                  <p class="text-slate-400">{{ m.reference_no }} · {{ m.created_at|date:"h:i A" }} · {{ m.created_by.username }}</p>
+                </div>
+                <span class="font-bold {% if m.is_reversal %}text-slate-400 line-through{% else %}text-emerald-700{% endif %}">+₹{{ m.amount }}</span>
+              </div>
+            {% empty %}
+              <p class="px-5 py-6 text-center text-xs text-slate-500">No cash-in entries in this shift yet.</p>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+            <h2 class="text-sm font-bold text-slate-900">Recent Cash Out &amp; Refunds</h2>
+            <button type="button" @click="openMove('cash_out')" class="text-xs font-semibold text-rose-700 hover:underline">+ Cash Out</button>
+          </div>
+          <div class="divide-y divide-slate-100">
+            {% for m in recent_cash_out %}
+              <div class="flex items-center justify-between px-5 py-3 text-xs">
+                <div>
+                  <p class="font-semibold text-slate-900">{{ m.reason }}</p>
+                  <p class="text-slate-400">{{ m.reference_no }} · {{ m.created_at|date:"h:i A" }} · {{ m.created_by.username }}</p>
+                </div>
+                <span class="font-bold {% if m.is_reversal %}text-slate-400 line-through{% else %}text-rose-700{% endif %}">−₹{{ m.amount }}</span>
+              </div>
+            {% empty %}
+              <p class="px-5 py-4 text-center text-xs text-slate-500">No cash-out entries in this shift.</p>
+            {% endfor %}
+            {% for r in recent_refunds %}
+              <div class="flex items-center justify-between bg-rose-50/40 px-5 py-3 text-xs">
+                <div>
+                  <p class="font-semibold text-rose-900">{{ r.reason }}</p>
+                  <p class="text-rose-600">{{ r.reference_no }} · Cash Refund</p>
+                </div>
+                <span class="font-bold text-rose-700">−₹{{ r.amount }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+
+      <!-- Recent Shift Sales & Payment Breakdown -->
+      <div class="space-y-5 lg:col-span-6">
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+            <h2 class="text-sm font-bold text-slate-900">Recent Shift Sales</h2>
+            <a href="{% url 'cash_shift_detail' active_shift.pk %}" class="text-xs font-semibold text-brand-600 hover:underline">Full Shift Ledger →</a>
+          </div>
+          <div class="divide-y divide-slate-100">
+            {% for s in recent_sales %}
+              <div class="flex items-center justify-between px-5 py-3 text-xs">
+                <div>
+                  <a href="{% url 'sale_detail' s.pk %}" class="font-mono font-bold text-brand-600 hover:underline">{{ s.invoice_no }}</a>
+                  <p class="text-slate-400">{{ s.customer.name|default:"Walk-in" }} · {% for p in s.payments.all %}{{ p.mode|upper }} ₹{{ p.amount }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+                </div>
+                <div class="text-right">
+                  <span class="font-bold text-slate-900">₹{{ s.total }}</span>
+                  {% if s.is_void %}
+                    <span class="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">Void</span>
+                  {% endif %}
+                </div>
+              </div>
+            {% empty %}
+              <p class="px-5 py-6 text-center text-xs text-slate-500">No sales recorded in this shift yet.</p>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 class="text-sm font-bold text-slate-900">Expected Drawer Formula</h2>
+          <dl class="mt-3 space-y-2 text-xs">
+            <div class="flex justify-between text-slate-600"><dt>Opening Float</dt><dd class="font-semibold text-slate-900">₹{{ summary.opening_float }}</dd></div>
+            <div class="flex justify-between text-slate-600"><dt>+ Cash Sales</dt><dd class="font-semibold text-slate-900">₹{{ summary.cash_sales }}</dd></div>
+            <div class="flex justify-between text-slate-600"><dt>+ Cash In</dt><dd class="font-semibold text-emerald-700">₹{{ summary.cash_in }}</dd></div>
+            <div class="flex justify-between text-slate-600"><dt>+ Other Cash Receipts</dt><dd class="font-semibold text-emerald-700">₹{{ summary.credit_receipts }}</dd></div>
+            <div class="flex justify-between text-slate-600"><dt>− Cash Refunds</dt><dd class="font-semibold text-rose-700">₹{{ summary.cash_refunds }}</dd></div>
+            <div class="flex justify-between text-slate-600"><dt>− Cash Out / Paid Out</dt><dd class="font-semibold text-rose-700">₹{{ summary.cash_out|add:summary.cash_paid_out }}</dd></div>
+            <div class="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
+              <dt>Expected Drawer Cash</dt><dd>₹{{ summary.expected_cash }}</dd>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400">
+              <dt>Non-Cash Sales (UPI/Card/Cheque — excluded from drawer)</dt><dd>₹{{ summary.non_cash_sales }}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </div>
+
+    <!-- Cash Movement Modal -->
+    <div x-show="moveOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+      <div @click.outside="moveOpen = false" class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-base font-bold text-slate-900"
+              x-text="moveType === 'cash_in' ? 'Record Cash In' : moveType === 'credit_receipt' ? 'Record Cash Credit Receipt' : 'Record Cash Out'"></h3>
+          <button type="button" @click="moveOpen = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+        </div>
+
+        <form method="post" action="{% url 'cash_record_movement' active_shift.pk %}" class="mt-4 space-y-3 text-xs">
+          {% csrf_token %}
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">Transaction Type</label>
+            <select name="movement_type" x-model="moveType" class="pos-input text-xs">
+              <option value="cash_in">Cash In (Float / Deposit / Reimbursement)</option>
+              <option value="credit_receipt">Cash Credit / Due Payment Receipt</option>
+              <option value="cash_out">Cash Out (Expense / Supplier / Withdrawal)</option>
+              <option value="cash_paid_out">Cash Paid Out</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">Amount (₹)</label>
+            <input type="number" name="amount" min="0.01" step="0.01" required placeholder="0.00" class="pos-input text-base font-bold">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">Reason</label>
+            <select name="reason" x-model="reason" required class="pos-input text-xs">
+              <option value="">Select reason...</option>
+              <template x-if="moveType === 'cash_in' || moveType === 'credit_receipt'">
+                <optgroup label="Cash In Reasons">
+                  {% for r in cash_in_reasons %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                </optgroup>
+              </template>
+              <template x-if="moveType === 'cash_out' || moveType === 'cash_paid_out'">
+                <optgroup label="Cash Out Reasons">
+                  {% for r in cash_out_reasons %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                </optgroup>
+              </template>
+            </select>
+          </div>
+          <div x-show="reason === 'Other'" x-cloak>
+            <label class="mb-1 block font-semibold text-slate-700">Custom Reason</label>
+            <input type="text" name="custom_reason" x-model="customReason" placeholder="Specify reason..." class="pos-input text-xs">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-700">Notes (optional)</label>
+            <textarea name="notes" rows="2" placeholder="Bill reference, payee name, etc." class="pos-input text-xs"></textarea>
+          </div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" @click="moveOpen = false" class="w-1/3 rounded-xl border border-slate-200 py-2.5 font-semibold text-slate-700">Cancel</button>
+            <button type="submit" class="w-2/3 rounded-xl bg-brand-600 py-2.5 font-bold text-white hover:bg-brand-700">Save Transaction</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  {% else %}
+    <!-- No Active Shift Empty State -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+      <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+        <i data-lucide="wallet" class="h-7 w-7"></i>
+      </div>
+      <h2 class="mt-4 text-lg font-bold text-slate-900">Start Your Cash Shift</h2>
+      <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">
+        Enter your opening cash float or count starting denominations to begin tracking drawer transactions and EOD reconciliation in {{ store.name }}.
+      </p>
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <a href="{% url 'cash_shift_open' %}"
+           class="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">
+          Start New Shift
+        </a>
+        <a href="{% url 'cash_history' %}"
+           class="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          View Past Shifts
+        </a>
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

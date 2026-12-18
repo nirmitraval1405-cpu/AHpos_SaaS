@@ -1,0 +1,940 @@
+{% extends "base.html" %}
+{% block title %}Barcode & Price Tag Printing · AH POS{% endblock %}
+{% block content %}
+<div x-data="labelStudio()" class="space-y-5 print:hidden">
+
+  <!-- Page Header -->
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Barcode &amp; Price Tag Printing</h1>
+      <p class="text-sm text-slate-500">Generate and print professional barcode labels and product price tags.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
+        Selected: <strong x-text="selectedProducts().length"></strong> · Total labels: <strong x-text="totalLabels()"></strong>
+      </span>
+      <button type="button" @click="openPreview()"
+              class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        Preview Labels
+      </button>
+      {% if user_perms.barcode_print %}
+        <button type="button" @click="printLabels(false)" :disabled="busy || !totalLabels()"
+                class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                x-text="totalLabels() ? 'Print Selected (' + totalLabels() + ')' : 'Print Selected Labels'">
+        </button>
+        <button type="button" @click="printLabels(true)" :disabled="busy || !filteredProducts().length"
+                class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+          Print All
+        </button>
+      {% endif %}
+      {% if user_perms.barcode_pdf %}
+        {% if entitlements.features.barcode_pdf %}
+          <button type="button" @click="downloadPdf()" :disabled="busy || !totalLabels()"
+                  class="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
+            Download PDF
+          </button>
+        {% else %}
+          <a href="{% url 'settings_section' 'billing' %}"
+             class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800">
+            PDF · Upgrade Plan
+          </a>
+        {% endif %}
+      {% endif %}
+      <button type="button" @click="resetSettings()"
+              class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+        Reset Settings
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div x-show="toast.msg" x-cloak
+       class="flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs font-medium"
+       :class="toast.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'">
+    <span x-text="toast.msg"></span>
+    <button type="button" @click="toast.msg = ''" class="ml-3 opacity-70">✕</button>
+  </div>
+
+  <div class="grid items-start gap-5 lg:grid-cols-12">
+
+    <!-- LEFT SECTION: Product Selection -->
+    <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-7">
+      <!-- Search & Filters -->
+      <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="relative sm:col-span-2 lg:col-span-3">
+          <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
+          <input type="search" x-model="filters.q" placeholder="Search by product name, SKU, or barcode..."
+                 class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm focus:border-brand-500 focus:bg-white focus:outline-none">
+        </div>
+
+        <select x-model="filters.category" class="pos-input text-xs">
+          <option value="">All Categories</option>
+          {% for c in categories %}
+            <option value="{{ c.pk }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+
+        <select x-model="filters.group" class="pos-input text-xs">
+          <option value="">All Product Groups</option>
+          {% for g in product_groups %}
+            <option value="{{ g }}">{{ g }}</option>
+          {% endfor %}
+        </select>
+
+        <select x-model="filters.brand" class="pos-input text-xs">
+          <option value="">All Brands</option>
+          {% for b in brands %}
+            <option value="{{ b }}">{{ b }}</option>
+          {% endfor %}
+        </select>
+
+        <select x-model="filters.stock" class="pos-input text-xs sm:col-span-2 lg:col-span-3">
+          <option value="all">Stock: All products</option>
+          <option value="in">In stock (&gt; 0)</option>
+          <option value="low">Low stock (&lt;= reorder level)</option>
+          <option value="out">Out of stock (&lt;= 0)</option>
+          <option value="no_barcode">Missing barcode</option>
+          <option value="recent">Newly added (last 7 days)</option>
+        </select>
+      </div>
+
+      <!-- Bulk Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" @click="selectAll(true)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100">Select all</button>
+          <button type="button" @click="selectAll(false)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100">Deselect all</button>
+          <button type="button" @click="removeSelected()" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-red-600 hover:bg-red-50">Remove selected</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="font-semibold text-slate-600">Bulk qty:</label>
+          <input type="number" min="1" max="200" x-model.number="bulkQty" title="Number of labels per selected product"
+                 class="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-center text-xs font-semibold">
+          <button type="button" @click="applyBulkQty()" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100">
+            Apply to selected
+          </button>
+          {% if user_perms.barcode_generate %}
+            <button type="button" @click="generateBulkBarcodes(false)" :disabled="busy"
+                    class="rounded-lg bg-brand-600 px-2.5 py-1 font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+              Generate missing barcodes
+            </button>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Product Table (fits cleanly without hiding Qty off-screen) -->
+      <div class="max-h-[58vh] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200">
+        <table class="w-full table-fixed divide-y divide-slate-200 text-left text-xs">
+          <thead class="sticky top-0 z-10 bg-slate-50 font-semibold uppercase text-slate-500">
+            <tr>
+              <th class="w-9 px-2.5 py-2.5 text-center">Sel</th>
+              <th class="px-2.5 py-2.5">Product / SKU</th>
+              <th class="w-36 px-2.5 py-2.5">Barcode &amp; Price</th>
+              <th class="w-28 px-2.5 py-2.5 text-center">Print Qty</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <template x-for="p in filteredProducts()" :key="p.id">
+              <tr class="hover:bg-slate-50/70" :class="p.selected && 'bg-brand-50/40'">
+                <td class="px-2.5 py-2.5 text-center">
+                  <input type="checkbox" x-model="p.selected" @change="onToggleSelect(p)"
+                         class="h-4 w-4 rounded border-slate-300 text-brand-600">
+                </td>
+                <td class="px-2.5 py-2.5">
+                  <div class="flex items-center gap-2">
+                    <template x-if="p.image_url">
+                      <img :src="p.image_url" :alt="p.name" class="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200">
+                    </template>
+                    <template x-if="!p.image_url">
+                      <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
+                        <i data-lucide="package" class="h-4 w-4"></i>
+                      </span>
+                    </template>
+                    <div class="min-w-0 flex-1">
+                      <button type="button" @click="selectPreview(p)"
+                              class="block truncate text-left font-semibold text-slate-900 hover:text-brand-600" x-text="p.name"></button>
+                      <p class="truncate text-[11px] text-slate-500">
+                        <span class="font-mono" x-text="p.sku"></span>
+                        <span> · Stock: </span><span x-text="p.stock"></span>
+                        <template x-if="p.variant || p.colour || p.size">
+                          <span x-text="' · ' + [p.variant, p.colour, p.size].filter(Boolean).join('/')"></span>
+                        </template>
+                      </p>
+                    </div>
+                  </div>
+                </td>
+                <td class="px-2.5 py-2.5">
+                  <div class="flex items-center gap-1 font-mono text-[11px]">
+                    <span class="truncate" x-text="p.barcode || 'No barcode'" :class="p.barcode ? 'text-slate-800' : 'text-slate-400'"></span>
+                    {% if user_perms.barcode_generate %}
+                      <button x-show="!p.barcode" type="button" @click="generateSingle(p, false)"
+                              class="shrink-0 rounded border border-slate-200 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-brand-600 hover:bg-slate-100">
+                        Gen
+                      </button>
+                    {% endif %}
+                    {% if user_perms.barcode_modify %}
+                      <button x-show="p.barcode" type="button" @click="editBarcode(p)" title="Edit / Regenerate barcode"
+                              class="shrink-0 text-slate-400 hover:text-brand-600">✎</button>
+                    {% endif %}
+                  </div>
+                  <div class="mt-0.5 flex items-baseline gap-1.5 text-[11px]">
+                    <span class="font-semibold text-slate-900" x-text="'{{ shop_cfg.currency_symbol|default:'₹' }}' + p.sell_price"></span>
+                    <span x-show="p.mrp" class="text-slate-400 line-through" x-text="'{{ shop_cfg.currency_symbol|default:'₹' }}' + p.mrp"></span>
+                  </div>
+                </td>
+                <td class="px-2.5 py-2.5">
+                  <div class="flex items-center justify-center gap-1">
+                    <button type="button" @click="adjustQty(p, -1)"
+                            class="flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white font-bold text-slate-600 hover:bg-slate-100">−</button>
+                    <input type="number" min="0" max="200" x-model.number="p.qty"
+                           @input="onQtyInput(p, $event.target.value)"
+                           @blur="if (p.qty === '' || p.qty === null) p.qty = 0"
+                           class="w-11 rounded-md border border-slate-200 px-1 py-0.5 text-center text-xs font-semibold">
+                    <button type="button" @click="adjustQty(p, 1)"
+                            class="flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white font-bold text-slate-600 hover:bg-slate-100">+</button>
+                  </div>
+                </td>
+              </tr>
+            </template>
+            <tr x-show="!filteredProducts().length">
+              <td colspan="4" class="px-4 py-8 text-center text-sm text-slate-500">No matching products found.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- RIGHT SECTION: Live Preview & Label Configuration -->
+    <section class="space-y-4 lg:col-span-5">
+
+      <!-- Live Label Preview -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Live Label Preview</h2>
+            <p class="text-[11px] text-slate-500"
+               x-text="cfg.width_mm + 'mm × ' + cfg.height_mm + 'mm · ' + cfg.paper_type.toUpperCase()"></p>
+          </div>
+          <div class="flex items-center gap-1 text-xs">
+            <template x-for="z in [0.75, 1, 1.25, 1.5]" :key="z">
+              <button type="button" @click="zoom = z"
+                      :class="zoom === z ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'"
+                      class="rounded-lg px-2 py-1 font-semibold" x-text="Math.round(z * 100) + '%'"></button>
+            </template>
+          </div>
+        </div>
+
+        <div class="mt-4 flex min-h-44 items-center justify-center overflow-auto rounded-xl bg-slate-100/80 p-5">
+          <div x-show="previewProduct()"
+               :style="`width: ${Math.max(90, cfg.width_mm * 3.78 * zoom)}px; min-height: ${Math.max(55, cfg.height_mm * 3.78 * zoom)}px;`"
+               class="flex flex-col justify-between rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all">
+
+            <div class="space-y-0.5">
+              <div x-show="cfg.show_store_name || cfg.show_store_logo" class="flex items-center gap-1.5">
+                {% if active_store.logo %}
+                  <img x-show="cfg.show_store_logo" src="{{ active_store.logo.url }}" alt="" class="h-4 w-4 rounded object-contain">
+                {% endif %}
+                <span x-show="cfg.show_store_name" class="text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                  {{ store_cfg.display_name|default:active_store.name }}
+                </span>
+              </div>
+
+              <p x-show="cfg.show_product_name"
+                 class="font-bold leading-tight text-slate-900"
+                 :class="cfg.font_size === 'sm' ? 'text-[10px]' : cfg.font_size === 'lg' ? 'text-sm' : 'text-xs'"
+                 x-text="previewProduct()?.name"></p>
+
+              <p x-show="cfg.show_sku || cfg.show_variant || cfg.show_colour || cfg.show_size || cfg.show_weight"
+                 class="text-[9px] text-slate-500"
+                 x-text="metaLine(previewProduct())"></p>
+            </div>
+
+            <div x-show="cfg.show_sell_price || cfg.show_mrp || cfg.show_discount_pct || cfg.show_discount_amt || cfg.show_gst"
+                 class="my-1 flex flex-wrap items-baseline gap-1.5">
+              <span x-show="cfg.show_sell_price" class="text-xs font-bold text-slate-900"
+                    x-text="'{{ shop_cfg.currency_symbol|default:'₹' }}' + (previewProduct()?.sell_price || '')"></span>
+              <span x-show="cfg.show_mrp && previewProduct()?.mrp" class="text-[10px] text-slate-400 line-through"
+                    x-text="'MRP {{ shop_cfg.currency_symbol|default:'₹' }}' + previewProduct()?.mrp"></span>
+              <span x-show="cfg.show_discount_pct && previewProduct()?.discount_pct"
+                    class="rounded bg-emerald-50 px-1 text-[9px] font-semibold text-emerald-700"
+                    x-text="previewProduct()?.discount_pct + '% OFF'"></span>
+              <span x-show="cfg.show_discount_amt && previewProduct()?.discount_amt"
+                    class="text-[9px] font-semibold text-emerald-700"
+                    x-text="'Save {{ shop_cfg.currency_symbol|default:'₹' }}' + previewProduct()?.discount_amt"></span>
+              <span x-show="cfg.show_gst" class="text-[9px] text-slate-500"
+                    x-text="'GST ' + (previewProduct()?.gst_rate || '0') + '%'"></span>
+            </div>
+
+            <div x-show="cfg.show_barcode" class="mt-auto flex flex-col items-center">
+              <div x-html="previewSvg" class="w-full overflow-hidden [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"></div>
+              <p x-show="previewError" x-text="previewError" class="mt-1 text-[9px] font-medium text-amber-700"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Direct Print Quantity for Previewed Product -->
+        <div x-show="previewProduct()" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+          <div class="min-w-0 flex-1">
+            <span class="font-semibold text-slate-700">Copies to print:</span>
+            <span class="truncate text-slate-500" x-text="previewProduct()?.name"></span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" @click="adjustQty(previewProduct(), -1)"
+                    class="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white font-bold text-slate-600 hover:bg-slate-100">−</button>
+            <input type="number" min="0" max="200"
+                   :value="previewProduct()?.qty ?? 1"
+                   @input="onQtyInput(previewProduct(), $event.target.value)"
+                   @blur="if (previewProduct() && (previewProduct().qty === '' || previewProduct().qty === null)) previewProduct().qty = 0"
+                   class="w-14 rounded-lg border border-slate-200 bg-white px-2 py-1 text-center text-xs font-bold">
+            <button type="button" @click="adjustQty(previewProduct(), 1)"
+                    class="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white font-bold text-slate-600 hover:bg-slate-100">+</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Label Templates -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Label Templates</h3>
+          {% if user_perms.barcode_templates and entitlements.features.barcode_templates %}
+            <button type="button" @click="saveTemplate()" class="text-xs font-semibold text-brand-600 hover:underline">
+              + Save Template
+            </button>
+          {% elif user_perms.barcode_templates %}
+            <a href="{% url 'settings_section' 'billing' %}" class="text-[11px] font-semibold text-amber-700 hover:underline">Save Template (Upgrade)</a>
+          {% endif %}
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <template x-for="(tpl, key) in presetTemplates" :key="key">
+            <button type="button" @click="applyTemplate(key)"
+                    :class="cfg.template_key === key ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'"
+                    class="rounded-xl border px-3 py-2 text-left font-semibold" x-text="tpl.name"></button>
+          </template>
+        </div>
+
+        <div x-show="savedTemplates.length">
+          <label class="mb-1 block text-[11px] font-semibold text-slate-500">Saved Store Templates</label>
+          <select @change="applySavedTemplate($event.target.value)" class="pos-input text-xs">
+            <option value="">Choose saved template...</option>
+            <template x-for="st in savedTemplates" :key="st.id">
+              <option :value="st.id" x-text="st.name"></option>
+            </template>
+          </select>
+        </div>
+      </div>
+
+      <!-- Barcode & Price Tag Field Settings -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <h3 class="text-sm font-bold text-slate-900">Barcode &amp; Tag Fields</h3>
+
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Barcode Format</label>
+            <select x-model="cfg.barcode_type" @change="refreshPreview()" class="pos-input text-xs">
+              <option value="code128">Code 128</option>
+              <option value="ean13">EAN-13</option>
+              <option value="ean8">EAN-8</option>
+              <option value="upc_a">UPC-A</option>
+              <option value="qr">QR Code</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Font Size</label>
+            <select x-model="cfg.font_size" class="pos-input text-xs">
+              <option value="sm">Small</option>
+              <option value="md">Medium</option>
+              <option value="lg">Large</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+          <span>Show barcode number below barcode</span>
+          <input type="checkbox" x-model="cfg.show_barcode_number" @change="refreshPreview()" class="h-4 w-4 rounded border-slate-300 text-brand-600">
+        </label>
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <template x-for="opt in fieldToggles" :key="opt.key">
+            <label class="flex items-center justify-between rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700">
+              <span x-text="opt.label"></span>
+              <input type="checkbox" x-model="cfg[opt.key]" @change="cfg.template_key = 'custom'" class="h-3.5 w-3.5 rounded border-slate-300 text-brand-600">
+            </label>
+          </template>
+        </div>
+      </div>
+
+      <!-- Label Size, Layout & Paper -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 text-xs">
+        <h3 class="text-sm font-bold text-slate-900">Label Size &amp; Paper Layout</h3>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Size Preset</label>
+            <select x-model="cfg.size_preset" @change="applySizePreset()" class="pos-input text-xs">
+              <template x-for="(sz, k) in sizePresets" :key="k">
+                <option :value="k" x-text="sz.label"></option>
+              </template>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Paper Type</label>
+            <select x-model="cfg.paper_type" class="pos-input text-xs">
+              <option value="a4">A4 Sticker Sheets</option>
+              <option value="thermal">Thermal Label Rolls</option>
+              <option value="sticker">Individual Stickers</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Width (mm)</label>
+            <input type="number" min="15" max="200" x-model.number="cfg.width_mm" class="pos-input text-xs">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Height (mm)</label>
+            <input type="number" min="10" max="200" x-model.number="cfg.height_mm" class="pos-input text-xs">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Columns</label>
+            <input type="number" min="1" max="10" x-model.number="cfg.cols" class="pos-input text-xs">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Rows</label>
+            <input type="number" min="1" max="25" x-model.number="cfg.rows" class="pos-input text-xs">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">H-Gap (mm)</label>
+            <input type="number" min="0" max="20" x-model.number="cfg.gap_x_mm" class="pos-input text-xs">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">V-Gap (mm)</label>
+            <input type="number" min="0" max="20" x-model.number="cfg.gap_y_mm" class="pos-input text-xs">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Page Margin (mm)</label>
+            <input type="number" min="0" max="25" x-model.number="cfg.margin_mm" class="pos-input text-xs">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-slate-600">Orientation</label>
+            <select x-model="cfg.orientation" class="pos-input text-xs">
+              <option value="landscape">Landscape</option>
+              <option value="portrait">Portrait</option>
+            </select>
+          </div>
+        </div>
+        <p class="rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+          Printer: <strong>{{ store_cfg.default_printer|default:"Browser Default" }}</strong>.
+          For thermal rolls (TSC/Zebra/Xprinter), set paper size in your OS printer dialog to match
+          <span x-text="cfg.width_mm + '×' + cfg.height_mm + 'mm'"></span> with margins set to None.
+        </p>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Full Preview Modal -->
+  <div x-show="previewModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+    <div @click.outside="previewModal = false" class="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Label Sheet Preview (<span x-text="printQueue.length"></span> labels)</h3>
+          <p class="text-xs text-slate-500" x-text="cfg.paper_type.toUpperCase() + ' · ' + cfg.width_mm + 'mm × ' + cfg.height_mm + 'mm'"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          {% if user_perms.barcode_print %}
+            <button type="button" @click="triggerPrint()" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white">Print Now</button>
+          {% endif %}
+          <button type="button" @click="previewModal = false" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">✕</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50 px-6 py-2.5 text-xs">
+        <span class="font-semibold text-slate-600">Quantities:</span>
+        <template x-for="sp in selectedProducts()" :key="sp.id">
+          <div class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
+            <span class="max-w-36 truncate font-semibold text-slate-800" x-text="sp.name"></span>
+            <input type="number" min="1" max="200" :value="sp.qty"
+                   @input="setProductQty(sp, Math.max(1, Number($event.target.value) || 1)); buildPrintQueue(false)"
+                   class="w-12 rounded border border-slate-200 px-1 py-0.5 text-center font-bold">
+          </div>
+        </template>
+      </div>
+      <div class="flex-1 overflow-auto bg-slate-100 p-6">
+        <div class="flex flex-wrap gap-3">
+          <template x-for="(lbl, idx) in printQueue" :key="idx">
+            <div :style="`width: ${cfg.width_mm * 3.78}px; min-height: ${cfg.height_mm * 3.78}px;`"
+                 class="flex flex-col justify-between rounded border border-slate-300 bg-white p-2 text-xs">
+              <div class="space-y-0.5">
+                <div x-show="cfg.show_store_name || cfg.show_store_logo" class="flex items-center gap-1.5">
+                  {% if active_store.logo %}
+                    <img x-show="cfg.show_store_logo" src="{{ active_store.logo.url }}" alt="" class="h-3.5 w-3.5 rounded object-contain">
+                  {% endif %}
+                  <span x-show="cfg.show_store_name" class="text-[9px] font-bold uppercase text-slate-500">{{ store_cfg.display_name|default:active_store.name }}</span>
+                </div>
+                <p x-show="cfg.show_product_name" class="font-bold leading-tight text-slate-900" x-text="lbl.name"></p>
+                <p x-show="cfg.show_sku || cfg.show_variant || cfg.show_colour || cfg.show_size || cfg.show_weight"
+                   class="text-[9px] text-slate-500" x-text="metaLine(lbl)"></p>
+              </div>
+              <div x-show="cfg.show_sell_price || cfg.show_mrp || cfg.show_discount_pct || cfg.show_discount_amt || cfg.show_gst" class="my-1 flex flex-wrap items-baseline gap-1.5">
+                <span x-show="cfg.show_sell_price" class="font-bold" x-text="'{{ shop_cfg.currency_symbol|default:'₹' }}' + lbl.sell_price"></span>
+                <span x-show="cfg.show_mrp && lbl.mrp" class="text-[9px] text-slate-400 line-through" x-text="'MRP {{ shop_cfg.currency_symbol|default:'₹' }}' + lbl.mrp"></span>
+                <span x-show="cfg.show_discount_pct && lbl.discount_pct" class="rounded bg-emerald-50 px-1 text-[9px] font-semibold text-emerald-700" x-text="lbl.discount_pct + '% OFF'"></span>
+                <span x-show="cfg.show_discount_amt && lbl.discount_amt" class="text-[9px] font-semibold text-emerald-700" x-text="'Save {{ shop_cfg.currency_symbol|default:'₹' }}' + lbl.discount_amt"></span>
+                <span x-show="cfg.show_gst" class="text-[9px] text-slate-500" x-text="'GST ' + lbl.gst_rate + '%'"></span>
+              </div>
+              <div x-show="cfg.show_barcode" x-html="lbl.svg" class="mt-auto w-full overflow-hidden [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"></div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Print-Only Physical Sheet -->
+<div id="labels-print-sheet" class="hidden print:block"></div>
+
+<script>
+const INIT_PRODUCTS = {{ products_json|safe }};
+const SIZE_PRESETS = {{ size_presets_json|safe }};
+const PRESET_TEMPLATES = {{ preset_templates_json|safe }};
+const SAVED_TEMPLATES = {{ saved_templates_json|safe }};
+const DEFAULT_CFG = {{ default_config_json|safe }};
+const CURRENCY = "{{ shop_cfg.currency_symbol|default:'₹'|escapejs }}";
+const STORE_NAME = "{{ store_cfg.display_name|default:active_store.name|escapejs }}";
+const STORE_LOGO = "{% if active_store.logo %}{{ active_store.logo.url|escapejs }}{% endif %}";
+
+function labelStudio() {
+  return {
+    products: INIT_PRODUCTS,
+    sizePresets: SIZE_PRESETS,
+    presetTemplates: PRESET_TEMPLATES,
+    savedTemplates: SAVED_TEMPLATES,
+    cfg: { ...DEFAULT_CFG },
+    filters: { q: "", category: "", group: "", brand: "", stock: "all" },
+    bulkQty: 5,
+    zoom: 1,
+    busy: false,
+    toast: { ok: true, msg: "" },
+    previewProductId: {{ preselect_product_id|default:"null" }},
+    previewSvg: "",
+    previewError: "",
+    previewModal: false,
+    printQueue: [],
+    svgCache: {},
+    fieldToggles: [
+      { key: "show_store_name", label: "Store name" },
+      { key: "show_store_logo", label: "Store logo" },
+      { key: "show_product_name", label: "Product name" },
+      { key: "show_sku", label: "Product SKU" },
+      { key: "show_barcode", label: "Product barcode" },
+      { key: "show_sell_price", label: "Selling price" },
+      { key: "show_mrp", label: "MRP" },
+      { key: "show_discount_pct", label: "Discount %" },
+      { key: "show_discount_amt", label: "Discount amount" },
+      { key: "show_weight", label: "Weight" },
+      { key: "show_variant", label: "Variant" },
+      { key: "show_colour", label: "Colour" },
+      { key: "show_size", label: "Size" },
+      { key: "show_gst", label: "GST info" },
+    ],
+
+    init() {
+      this.refreshPreview();
+    },
+
+    notify(msg, ok = true) {
+      this.toast = { ok, msg };
+      if (ok) setTimeout(() => { if (this.toast.msg === msg) this.toast.msg = ""; }, 4000);
+    },
+
+    filteredProducts() {
+      const q = this.filters.q.trim().toLowerCase();
+      return this.products.filter(p => {
+        if (q && !(p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.barcode || "").toLowerCase().includes(q))) return false;
+        if (this.filters.category && String(p.category_id || "") !== this.filters.category) return false;
+        if (this.filters.group && p.product_group !== this.filters.group) return false;
+        if (this.filters.brand && p.brand !== this.filters.brand) return false;
+        if (this.filters.stock === "in" && p.stock <= 0) return false;
+        if (this.filters.stock === "low" && (p.stock <= 0 || p.stock > p.reorder_level)) return false;
+        if (this.filters.stock === "out" && p.stock > 0) return false;
+        if (this.filters.stock === "no_barcode" && p.barcode) return false;
+        if (this.filters.stock === "recent" && !p.is_recent) return false;
+        return true;
+      });
+    },
+
+    selectedProducts() {
+      return this.products.filter(p => p.selected && (p.qty || 0) > 0);
+    },
+
+    totalLabels() {
+      return this.selectedProducts().reduce((sum, p) => sum + Number(p.qty || 0), 0);
+    },
+
+    selectPreview(p) {
+      if (!p) return;
+      this.previewProductId = p.id;
+      this.refreshPreview();
+    },
+
+    onToggleSelect(p) {
+      if (p.selected) {
+        if (!p.qty || p.qty < 1) p.qty = 1;
+        this.previewProductId = p.id;
+      }
+      this.refreshPreview();
+    },
+
+    setProductQty(p, val) {
+      if (!p) return;
+      const n = Math.max(0, Math.min(200, Number(val) || 0));
+      p.qty = n;
+      p.selected = n > 0;
+      if (n > 0) this.previewProductId = p.id;
+      this.refreshPreview();
+    },
+
+    onQtyInput(p, rawVal) {
+      if (!p) return;
+      if (rawVal === "" || rawVal === null || rawVal === undefined) {
+        p.qty = "";
+        p.selected = false;
+        return;
+      }
+      const n = Math.max(0, Math.min(200, Number(rawVal) || 0));
+      p.qty = n;
+      p.selected = n > 0;
+      if (n > 0) this.previewProductId = p.id;
+      this.refreshPreview();
+    },
+
+    adjustQty(p, delta) {
+      if (!p) return;
+      const cur = Number(p.qty) || 0;
+      this.setProductQty(p, cur + delta);
+    },
+
+    selectAll(val) {
+      this.filteredProducts().forEach(p => { p.selected = val; if (val && !p.qty) p.qty = 1; });
+      this.refreshPreview();
+    },
+
+    removeSelected() {
+      this.products.forEach(p => { if (p.selected) p.selected = false; });
+      this.refreshPreview();
+    },
+
+    applyBulkQty() {
+      const q = Math.max(1, Math.min(200, Number(this.bulkQty) || 1));
+      const selected = this.selectedProducts();
+      if (selected.length) {
+        selected.forEach(p => { p.qty = q; p.selected = true; });
+      } else {
+        this.filteredProducts().forEach(p => { p.selected = true; p.qty = q; });
+      }
+      this.notify(`Set print quantity to ${q} for ${this.selectedProducts().length} product(s).`, true);
+    },
+
+    previewProduct() {
+      if (this.previewProductId) {
+        const found = this.products.find(p => p.id === this.previewProductId);
+        if (found) return found;
+      }
+      return this.selectedProducts()[0] || this.filteredProducts()[0] || this.products[0] || null;
+    },
+
+    metaLine(p) {
+      if (!p) return "";
+      const out = [];
+      if (this.cfg.show_sku && p.sku) out.push("SKU: " + p.sku);
+      if (this.cfg.show_variant && p.variant) out.push(p.variant);
+      if (this.cfg.show_colour && p.colour) out.push(p.colour);
+      if (this.cfg.show_size && p.size) out.push(p.size);
+      if (this.cfg.show_weight && p.weight) out.push(p.weight);
+      return out.join(" · ");
+    },
+
+    async fetchSvg(code) {
+      const key = `${this.cfg.barcode_type}|${this.cfg.show_barcode_number ? 1 : 0}|${code}`;
+      if (this.svgCache[key]) return this.svgCache[key];
+      const url = `{% url 'label_barcode_svg' %}?code=${encodeURIComponent(code)}&type=${encodeURIComponent(this.cfg.barcode_type)}&show_num=${this.cfg.show_barcode_number ? 1 : 0}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      this.svgCache[key] = data;
+      return data;
+    },
+
+    async refreshPreview() {
+      const target = this.previewProduct();
+      if (!target) { this.previewSvg = ""; this.previewError = ""; return; }
+      const expectedId = target.id;
+      const code = target.barcode || target.sku || "";
+      if (!code) { this.previewSvg = ""; this.previewError = "No barcode or SKU"; return; }
+      const data = await this.fetchSvg(code);
+      if ((this.previewProduct()?.id || null) !== expectedId) return;
+      this.previewSvg = data.svg || "";
+      this.previewError = (!target.barcode ? "Previewing SKU — generate barcode before printing." : (!data.valid ? data.error : ""));
+    },
+
+    applySizePreset() {
+      const p = this.sizePresets[this.cfg.size_preset];
+      if (!p || this.cfg.size_preset === "custom") return;
+      this.cfg.width_mm = p.width_mm;
+      this.cfg.height_mm = p.height_mm;
+      this.cfg.cols = p.cols;
+      this.cfg.rows = p.rows;
+    },
+
+    applyTemplate(key) {
+      this.cfg.template_key = key;
+      const tpl = this.presetTemplates[key];
+      if (!tpl) return;
+      for (const [k, v] of Object.entries(tpl)) {
+        if (k !== "name") this.cfg[k] = v;
+      }
+      this.refreshPreview();
+    },
+
+    applySavedTemplate(id) {
+      const tpl = this.savedTemplates.find(t => String(t.id) === String(id));
+      if (!tpl) return;
+      this.cfg = { ...this.cfg, ...tpl.config };
+      this.refreshPreview();
+    },
+
+    resetSettings() {
+      this.cfg = { ...DEFAULT_CFG };
+      this.refreshPreview();
+      this.notify("Reset label settings to store defaults.", true);
+    },
+
+    async generateSingle(p, regenerate = false) {
+      this.previewProductId = p.id;
+      await this._generate([p.id], regenerate);
+    },
+
+    async generateBulkBarcodes(regenerate = false) {
+      const pool = this.selectedProducts().length ? this.selectedProducts() : this.filteredProducts();
+      const ids = pool.filter(p => regenerate || !p.barcode).map(p => p.id);
+      if (!ids.length) return this.notify("All chosen products already have barcodes.", true);
+      await this._generate(ids, regenerate);
+    },
+
+    async _generate(ids, regenerate) {
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'label_generate_barcodes' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify({ product_ids: ids, barcode_type: this.cfg.barcode_type, regenerate }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Unable to generate barcodes.");
+        for (const u of data.updated) {
+          const prod = this.products.find(x => x.id === u.id);
+          if (prod) prod.barcode = u.barcode;
+        }
+        this.notify(data.message, true);
+        this.refreshPreview();
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async editBarcode(p) {
+      const val = prompt(`Enter ${this.cfg.barcode_type.toUpperCase()} barcode for ${p.name} (or leave blank to auto-regenerate):`, p.barcode || "");
+      if (val === null) return;
+      if (!val.trim()) return this.generateSingle(p, true);
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'label_update_barcode' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify({ product_id: p.id, barcode: val.trim(), barcode_type: this.cfg.barcode_type }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Invalid barcode.");
+        p.barcode = data.barcode;
+        this.notify(data.message, true);
+        this.previewProductId = p.id;
+        this.refreshPreview();
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async saveTemplate() {
+      const name = prompt("Template name:");
+      if (!name || !name.trim()) return;
+      const setDefault = confirm("Also set this as your store's default label configuration?");
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'label_save_template' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify({ name: name.trim(), config: this.cfg, set_store_default: setDefault }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Unable to save template.");
+        this.savedTemplates = this.savedTemplates.filter(t => t.id !== data.template.id).concat(data.template);
+        this.notify(data.message, true);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async buildPrintQueue(printAll = false) {
+      const list = printAll
+        ? this.filteredProducts().map(p => ({ ...p, qty: Math.max(1, Math.min(200, Number(p.qty) || 1)) }))
+        : this.selectedProducts();
+      if (!list.length) { this.notify("Select at least one product.", false); return false; }
+      const queue = [];
+      for (const p of list) {
+        const code = p.barcode || p.sku || "";
+        const data = code ? await this.fetchSvg(code) : { svg: "" };
+        const qty = Math.max(1, Math.min(200, Number(p.qty) || 1));
+        for (let i = 0; i < qty; i++) {
+          queue.push({ ...p, svg: data.svg || "" });
+        }
+      }
+      this.printQueue = queue;
+      this.renderPrintSheet();
+      return true;
+    },
+
+    async openPreview() {
+      if (await this.buildPrintQueue(false)) this.previewModal = true;
+    },
+
+    async printLabels(printAll = false) {
+      if (await this.buildPrintQueue(printAll)) {
+        this.triggerPrint();
+      }
+    },
+
+    _buildSheetMarkup() {
+      const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const w = Number(this.cfg.width_mm) || 50;
+      const h = Number(this.cfg.height_mm) || 30;
+      const isRoll = this.cfg.paper_type !== "a4";
+      const pageRule = isRoll
+        ? `@page { size: ${w}mm ${h}mm; margin: 0; }`
+        : `@page { size: A4 ${this.cfg.orientation === "portrait" ? "portrait" : "landscape"}; margin: ${this.cfg.margin_mm || 6}mm; }`;
+      const printCss = `
+        ${pageRule}
+        @media print {
+          html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; background: #ffffff !important; }
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: Inter, system-ui, -apple-system, sans-serif; color: #0f172a; background: #ffffff; }
+        .lbl-sheet svg { max-width: 100% !important; height: auto !important; display: block; margin: 0 auto; shape-rendering: crispEdges; }
+      `;
+
+      const namePt = this.cfg.font_size === "sm" ? "7pt" : this.cfg.font_size === "lg" ? "9.5pt" : "8pt";
+      const renderCard = (lbl, extraStyle = "") => {
+        const meta = esc(this.metaLine(lbl));
+        return `
+          <div style="width:${w}mm;height:${h}mm;padding:1.5mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;border:0.2mm solid #cbd5e1;background:#ffffff;break-inside:avoid;overflow:hidden;${extraStyle}">
+            <div>
+              ${(this.cfg.show_store_name || this.cfg.show_store_logo) ? `<div style="display:flex;align-items:center;gap:1.5mm;">${this.cfg.show_store_logo && STORE_LOGO ? `<img src="${esc(STORE_LOGO)}" style="height:3.5mm;width:auto;">` : ""}${this.cfg.show_store_name ? `<span style="font-size:6.5pt;font-weight:700;text-transform:uppercase;">${esc(STORE_NAME)}</span>` : ""}</div>` : ""}
+              ${this.cfg.show_product_name ? `<div style="font-size:${namePt};font-weight:700;line-height:1.15;">${esc(lbl.name)}</div>` : ""}
+              ${meta ? `<div style="font-size:6pt;color:#475569;">${meta}</div>` : ""}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:1.5mm;">
+              ${this.cfg.show_sell_price ? `<span style="font-size:8.5pt;font-weight:700;">${esc(CURRENCY)}${esc(lbl.sell_price)}</span>` : ""}
+              ${this.cfg.show_mrp && lbl.mrp ? `<span style="font-size:6.5pt;color:#64748b;text-decoration:line-through;">MRP ${esc(CURRENCY)}${esc(lbl.mrp)}</span>` : ""}
+              ${this.cfg.show_discount_pct && lbl.discount_pct ? `<span style="font-size:6pt;font-weight:700;color:#047857;">${esc(lbl.discount_pct)}% OFF</span>` : ""}
+              ${this.cfg.show_discount_amt && lbl.discount_amt ? `<span style="font-size:6pt;color:#047857;">Save ${esc(CURRENCY)}${esc(lbl.discount_amt)}</span>` : ""}
+              ${this.cfg.show_gst ? `<span style="font-size:6pt;color:#475569;">GST ${esc(lbl.gst_rate)}%</span>` : ""}
+            </div>
+            ${this.cfg.show_barcode ? `<div style="width:100%;text-align:center;overflow:hidden;margin-top:auto;">${lbl.svg}</div>` : ""}
+          </div>`;
+      };
+
+      let bodyHtml = "";
+      if (isRoll) {
+        bodyHtml = this.printQueue.map((lbl, idx) => {
+          const isLast = idx === this.printQueue.length - 1;
+          return renderCard(lbl, isLast ? "" : "page-break-after:always;break-after:page;");
+        }).join("");
+      } else {
+        const cols = Math.max(1, Number(this.cfg.cols) || 3);
+        const rows = Math.max(1, Number(this.cfg.rows) || 8);
+        const gapX = Number(this.cfg.gap_x_mm) || 3;
+        const gapY = Number(this.cfg.gap_y_mm) || 3;
+        const perPage = cols * rows;
+        const pages = [];
+        for (let i = 0; i < this.printQueue.length; i += perPage) {
+          pages.push(this.printQueue.slice(i, i + perPage));
+        }
+        bodyHtml = pages.map((pageItems, pIdx) => {
+          const isLast = pIdx === pages.length - 1;
+          const breakCss = isLast ? "" : "page-break-after:always;break-after:page;";
+          const gridStyle = `display:grid;grid-template-columns:repeat(${cols},${w}mm);column-gap:${gapX}mm;row-gap:${gapY}mm;${breakCss}`;
+          return `<div style="${gridStyle}">${pageItems.map(lbl => renderCard(lbl)).join("")}</div>`;
+        }).join("");
+      }
+      return { printCss, bodyHtml };
+    },
+
+    renderPrintSheet() {
+      const host = document.getElementById("labels-print-sheet");
+      const { printCss, bodyHtml } = this._buildSheetMarkup();
+      host.innerHTML = `<style>${printCss}</style><div class="lbl-sheet">${bodyHtml}</div>`;
+    },
+
+    triggerPrint() {
+      this.renderPrintSheet();
+      const { printCss, bodyHtml } = this._buildSheetMarkup();
+      let frame = document.getElementById("labels-print-iframe");
+      if (frame) frame.remove();
+      frame = document.createElement("iframe");
+      frame.id = "labels-print-iframe";
+      frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+      document.body.appendChild(frame);
+      const doc = frame.contentDocument || frame.contentWindow.document;
+      doc.open();
+      doc.write(`<!doctype html><html><head><meta charset="utf-8"><style>${printCss}</style></head><body><div class="lbl-sheet">${bodyHtml}</div></body></html>`);
+      doc.close();
+      setTimeout(() => {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+      }, 120);
+    },
+
+    async downloadPdf() {
+      const items = this.selectedProducts().map(p => ({ id: p.id, qty: Number(p.qty) || 1 }));
+      if (!items.length) return this.notify("Select at least one product.", false);
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'label_export_pdf' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify({ items, config: this.cfg }),
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          throw new Error(data.error || "Unable to export PDF.");
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "ahpos-barcode-labels.pdf";
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+  };
+}
+</script>
+{% endblock %}

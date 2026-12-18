@@ -11,3 +11,24 @@
   --color-sidebar: #141a3a;
   --color-sidebar-hover: #1f2751;
 }
+[x-cloak] { display: none !important; }
+.pos-btn { @apply flex h-full min-h-14 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 text-center text-xs leading-tight font-semibold text-slate-700 transition hover:border-brand-500 hover:text-brand-600 [&_svg]:h-5 [&_svg]:w-5; }
+.pos-input { @apply w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20; }
+
+html.dark body { background-color: #0f172a; color: #f1f5f9; }
+html.dark header,
+html.dark .bg-white { background-color: #1e293b; border-color: #334155; color: #f1f5f9; }
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-100 { background-color: #0f172a; color: #cbd5e1; }
+html.dark .border-slate-100,
+html.dark .border-slate-200 { border-color: #334155; }
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700 { color: #f1f5f9; }
+html.dark .text-slate-600,
+html.dark .text-slate-500 { color: #94a3b8; }
+html.dark input,
+html.dark select,
+html.dark textarea { background-color: #0f172a; border-color: #334155; color: #f1f5f9; }

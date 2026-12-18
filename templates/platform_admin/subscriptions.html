@@ -1,0 +1,85 @@
+{% extends "platform_admin/base_platform.html" %}
+{% block title %}Subscriptions · Platform Console{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Subscriptions, Trials &amp; Overrides</h1>
+      <p class="text-xs text-slate-500">Monitor subscription lifecycles, expiring trials, and active overrides.</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs font-semibold">
+      <a href="{% url 'platform:subscriptions' %}" class="rounded-xl px-3 py-1.5 {% if not status_filter %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600{% endif %}">All</a>
+      <a href="?status=active" class="rounded-xl px-3 py-1.5 {% if status_filter == 'active' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600{% endif %}">Active</a>
+      <a href="?status=trialing" class="rounded-xl px-3 py-1.5 {% if status_filter == 'trialing' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600{% endif %}">Trialing</a>
+      <a href="?status=suspended" class="rounded-xl px-3 py-1.5 {% if status_filter == 'suspended' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600{% endif %}">Suspended</a>
+      <a href="?status=canceled" class="rounded-xl px-3 py-1.5 {% if status_filter == 'canceled' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600{% endif %}">Cancelled</a>
+    </div>
+  </div>
+
+  {% if expiring_trials %}
+    <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+      <p class="text-xs font-bold uppercase tracking-wide text-amber-800">Expiring Trials (Next 7 Days)</p>
+      <div class="mt-2 flex flex-wrap gap-2">
+        {% for ts in expiring_trials %}
+          <a href="{% url 'platform:tenant_detail' ts.shop_id %}" class="rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+            {{ ts.shop.name }} · Ends {{ ts.trial_ends_at|date:"d M Y" }}
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if active_overrides %}
+    <div class="overflow-hidden rounded-2xl border border-indigo-200 bg-white">
+      <div class="border-b border-indigo-100 bg-indigo-50/50 px-5 py-3"><h2 class="text-sm font-bold text-indigo-900">Active Plan Overrides ({{ active_overrides|length }})</h2></div>
+      <div class="divide-y divide-slate-100 text-xs">
+        {% for ov in active_overrides %}
+          <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+            <div>
+              <a href="{% url 'platform:tenant_detail' ov.shop_id %}" class="font-bold text-indigo-600 hover:underline">{{ ov.shop.name }}</a>
+              <span class="ml-2 text-slate-600">{{ ov.original_plan.name }} → {{ ov.override_plan.name|default:"Same" }} · {{ ov.reason }}</span>
+            </div>
+            <form method="post" action="{% url 'platform:override_revoke' ov.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="rounded-lg border border-red-200 px-3 py-1 text-xs font-semibold text-red-600 hover:bg-red-50">Revoke</button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">Tenant</th>
+            <th class="px-4 py-3">Plan</th>
+            <th class="px-4 py-3">Cycle</th>
+            <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3">Trial Ends</th>
+            <th class="px-4 py-3">Renews At</th>
+            <th class="px-4 py-3 text-right">Manage</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 text-sm">
+          {% for s in page_obj %}
+            <tr class="hover:bg-slate-50/70">
+              <td class="px-4 py-3 font-semibold text-slate-900">{{ s.shop.name }}</td>
+              <td class="px-4 py-3 text-xs">{{ s.plan.name }}</td>
+              <td class="px-4 py-3 text-xs uppercase text-slate-500">{{ s.billing_cycle }}</td>
+              <td class="px-4 py-3 text-xs font-semibold">{{ s.get_status_display }}</td>
+              <td class="px-4 py-3 text-xs text-slate-500">{{ s.trial_ends_at|date:"d M Y"|default:"—" }}</td>
+              <td class="px-4 py-3 text-xs text-slate-500">{{ s.renews_at|date:"d M Y"|default:"—" }}</td>
+              <td class="px-4 py-3 text-right">
+                <a href="{% url 'platform:tenant_detail' s.shop_id %}" class="text-xs font-semibold text-indigo-600 hover:underline">Manage →</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

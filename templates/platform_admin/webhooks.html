@@ -1,0 +1,62 @@
+{% extends "platform_admin/base_platform.html" %}
+{% block title %}Webhook Logs · Platform Console{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Webhook Event Monitoring</h1>
+    <p class="text-xs text-slate-500">Track delivery health, redacted payloads, and idempotent event retries.</p>
+  </div>
+
+  <div class="grid gap-4 sm:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4"><p class="text-xs text-slate-500">Total Events</p><p class="mt-1 text-2xl font-bold">{{ stats.total }}</p></div>
+    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4"><p class="text-xs text-emerald-700">Delivered</p><p class="mt-1 text-2xl font-bold text-emerald-800">{{ stats.success }}</p></div>
+    <div class="rounded-2xl border border-rose-200 bg-rose-50/40 p-4"><p class="text-xs text-rose-700">Failed</p><p class="mt-1 text-2xl font-bold text-rose-800">{{ stats.failed }}</p></div>
+    <div class="rounded-2xl border border-amber-200 bg-amber-50/40 p-4"><p class="text-xs text-amber-700">Pending / Retrying</p><p class="mt-1 text-2xl font-bold text-amber-800">{{ stats.pending }}</p></div>
+  </div>
+
+  <form method="get" class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+    <select name="provider" class="pos-input max-w-[160px]">
+      <option value="">All Providers</option>
+      {% for pr in providers %}<option value="{{ pr }}" {% if provider == pr %}selected{% endif %}>{{ pr }}</option>{% endfor %}
+    </select>
+    <select name="status" class="pos-input max-w-[160px]">
+      <option value="">All Statuses</option>
+      <option value="success" {% if status == 'success' %}selected{% endif %}>Success</option>
+      <option value="failed" {% if status == 'failed' %}selected{% endif %}>Failed</option>
+      <option value="pending" {% if status == 'pending' %}selected{% endif %}>Pending</option>
+    </select>
+    <select name="tenant" class="pos-input max-w-[180px]">
+      <option value="">All Tenants</option>
+      {% for sh in shops %}<option value="{{ sh.pk }}" {% if tenant_id == sh.pk|stringformat:"s" %}selected{% endif %}>{{ sh.name }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white">Filter</button>
+  </form>
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold text-slate-500">
+          <tr><th class="px-4 py-3">Event ID</th><th class="px-4 py-3">Provider / Type</th><th class="px-4 py-3">Tenant</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Retries</th><th class="px-4 py-3">Received</th><th class="px-4 py-3 text-right">Actions</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for w in page_obj %}
+            <tr class="hover:bg-slate-50">
+              <td class="px-4 py-3 font-mono font-bold"><a href="{% url 'platform:webhook_detail' w.pk %}" class="text-indigo-600 hover:underline">{{ w.event_id }}</a></td>
+              <td class="px-4 py-3 font-semibold">{{ w.provider }} · {{ w.event_type }}</td>
+              <td class="px-4 py-3">{{ w.shop.name|default:"Global" }}</td>
+              <td class="px-4 py-3 uppercase font-bold {% if w.status == 'success' %}text-emerald-700{% elif w.status == 'failed' %}text-rose-700{% else %}text-amber-700{% endif %}">{{ w.status }}</td>
+              <td class="px-4 py-3">{{ w.retry_count }}</td>
+              <td class="px-4 py-3 text-slate-500">{{ w.received_at|date:"d M Y H:i" }}</td>
+              <td class="px-4 py-3 text-right space-x-2">
+                <a href="{% url 'platform:webhook_detail' w.pk %}" class="font-semibold text-indigo-600 hover:underline">Inspect</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">No webhook events recorded.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

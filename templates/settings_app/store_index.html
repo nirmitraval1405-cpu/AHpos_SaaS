@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% block title %}Store Settings · {{ store.name }} · AH POS{% endblock %}
+{% block content %}
+<div x-data="storeSettingsApp()" class="space-y-5 print:hidden">
+
+  <!-- Header + Multi-Store Selector -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2 text-xs font-semibold text-slate-500">
+        <span class="rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-700">Branch Settings</span>
+        <span>·</span>
+        <a href="{% url 'settings' %}" class="hover:text-brand-600 hover:underline">Switch to Business Settings (Currency, Staff, Billing) →</a>
+      </div>
+      <h1 class="mt-1 text-2xl font-bold text-slate-900">Store Settings</h1>
+      <p class="text-sm text-slate-500">
+        Configuring <strong class="text-slate-800">{{ store.name }}</strong>
+        {% if store.code %}<span class="font-mono text-xs text-slate-400">({{ store.code }})</span>{% endif %}
+        · Tax &amp; GST, receipts, printers, payment modes, cash drawer, and POS layout.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span x-show="dirty" x-cloak class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+        Unsaved changes
+      </span>
+
+      <select @change="switchStore($event.target.value)"
+              class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-brand-500 focus:outline-none">
+        {% for s in stores %}
+          <option value="{{ s.pk }}" {% if s.pk == store.pk %}selected{% endif %}>
+            {{ s.name }}{% if s.code %} ({{ s.code }}){% endif %}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div x-show="toast.msg" x-cloak x-transition
+       class="flex items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium"
+       :class="toast.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'">
+    <span x-text="toast.msg"></span>
+    <button type="button" @click="toast.msg = ''" class="ml-4 text-xs opacity-70">✕</button>
+  </div>
+
+  <div class="grid items-start gap-6 lg:grid-cols-12">
+    <!-- Left Category Sidebar (A-L) -->
+    <aside class="rounded-2xl border border-slate-200 bg-white p-3 lg:col-span-3">
+      <nav class="space-y-1">
+        {% for s in sections %}
+          {% if s.key == "customization" %}
+            <a href="{% url 'store_branches' %}"
+               class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="git-branch" class="h-4 w-4 shrink-0"></i>
+                <span>Branch Management</span>
+              </span>
+              <span class="text-[11px] text-slate-400">→</span>
+            </a>
+          {% endif %}
+          <button type="button" @click="switchSection('{{ s.key }}')"
+                  class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition"
+                  :class="section === '{{ s.key }}' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="{{ s.icon }}" class="h-4 w-4 shrink-0"></i>
+              <span>{{ s.label }}</span>
+            </span>
+            {% if s.entitlement and not entitlements.features.advanced_customization %}
+              <i data-lucide="lock" class="h-3.5 w-3.5 opacity-70"></i>
+            {% endif %}
+          </button>
+        {% endfor %}
+      </nav>
+      <div class="mt-4 border-t border-slate-100 pt-3 text-xs">
+        <p class="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Business Settings</p>
+        <a href="{% url 'settings_section' 'general' %}" class="mt-1 block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">Currency &amp; Language →</a>
+        <a href="{% url 'settings_section' 'users' %}" class="block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">Staff &amp; Permissions →</a>
+        <a href="{% url 'settings_section' 'billing' %}" class="block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">Subscription &amp; Billing →</a>
+      </div>
+    </aside>
+
+    <!-- Right Content Area -->
+    <div class="space-y-6 lg:col-span-9">
+
+      <!-- A. Store Information -->
+      <div x-show="section === 'info'" x-cloak class="space-y-5">
+        <form @submit.prevent="saveSection($el, 'info')" @input="dirty = true" @change="dirty = true" enctype="multipart/form-data"
+              class="rounded-2xl border border-slate-200 bg-white p-6">
+          <input type="hidden" name="store_id" value="{{ store.pk }}">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Store Information</h2>
+              <p class="text-xs text-slate-500">Identity, logo, contact details, address, and registration info for {{ store.name }}.</p>
+            </div>
+            <button type="button" @click="previewStore = !previewStore"
+                    class="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              Preview Store Info
+            </button>
+          </div>
+
+          <div class="mt-5 flex flex-wrap items-center gap-4">
+            {% if store.logo %}
+              <img src="{{ store.logo.url }}" alt="{{ store.name }}" class="h-16 w-16 rounded-xl object-cover ring-1 ring-slate-200">
+            {% else %}
+              <div class="flex h-16 w-16 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+                <i data-lucide="store" class="h-7 w-7"></i>
+              </div>
+            {% endif %}
+            <div class="space-y-1">
+              <label class="block text-xs font-semibold text-slate-700">Store logo</label>
+              {{ info_form.logo }}
+              {% if store.logo %}
+                <label class="inline-flex items-center gap-1.5 text-xs text-red-600">
+                  {{ info_form.remove_logo }} <span>Remove current logo</span>
+                </label>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="mt-5 grid gap-4 sm:grid-cols-2">
+            {% for field in info_form %}
+              {% if field.name != 'logo' and field.name != 'remove_logo' %}
+                <div class="{% if field.name == 'description' or field.name == 'address' %}sm:col-span-2{% endif %}">
+                  <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-slate-700">{{ field.label }}</label>
+                  {{ field }}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+
+          <div class="mt-6 flex justify-end border-t border-slate-100 pt-4">
+            <button type="submit" :disabled="busy"
+                    class="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+              <span x-text="busy ? 'Saving...' : 'Save Changes'"></span>
+            </button>
+          </div>
+        </form>
+
+        <div x-show="previewStore" x-cloak class="rounded-2xl border border-brand-200 bg-brand-50/30 p-5 text-sm">
+          <p class="text-xs font-bold uppercase tracking-wide text-brand-700">Store Preview</p>
+          <div class="mt-2 flex items-center gap-3">
+            {% if store.logo %}<img src="{{ store.logo.url }}" alt="{{ store.name }}" class="h-12 w-12 rounded-xl object-cover ring-1 ring-slate-200">{% endif %}
+            <div>
+              <p class="text-lg font-bold text-slate-900">{{ store.name }} {% if store.code %}({{ store.code }}){% endif %}</p>
+              <p class="text-xs text-slate-600">{{ store.address }}{% if store.city %}, {{ store.city }}{% endif %}{% if store.state %}, {{ store.state }}{% endif %} {{ store.pin_code }}</p>
+            </div>
+          </div>
+          <p class="mt-2 text-xs text-slate-600">Phone: {{ store.phone|default:"—" }} · Email: {{ store.email|default:"—" }} · GSTIN: {{ store.gst_no|default:"—" }}</p>
+        </div>
+      </div>
+
+      <!-- B. Tax & GST -->
+      <div x-show="section === 'tax'" x-cloak>
+        {% include "settings_app/_store_section_form.html" with form=tax_form sec_key="tax" sec_title="Tax & GST Settings" sec_desc="Configure Indian GST rates, CGST/SGST/IGST/UTGST, inclusive/exclusive pricing, and HSN rules." locked_entitlement=False %}
+      </div>
+
+      <!-- C. Invoice Settings + Preview -->
+      <div x-show="section === 'invoice'" x-cloak class="space-y-5">
+        {% include "settings_app/_store_section_form.html" with form=invoice_form sec_key="invoice" sec_title="Invoice Settings" sec_desc="Customize invoice numbering format, headers, terms, and visible tax fields." locked_entitlement=False %}
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 text-xs">
+          <p class="font-bold uppercase tracking-wide text-slate-400">Invoice Preview</p>
+          <div class="mt-3 rounded-xl border border-slate-200 p-5">
+            <div class="flex justify-between border-b border-slate-200 pb-3">
+              <div>
+                <p class="text-base font-bold text-slate-900">{{ store.name }}</p>
+                {% if cfg.inv_show_gstin and store.gst_no %}<p class="text-slate-500">GSTIN: {{ store.gst_no }}</p>{% endif %}
+                {% if cfg.invoice_header %}<p class="italic text-slate-500">{{ cfg.invoice_header }}</p>{% endif %}
+              </div>
+              <div class="text-right">
+                <p class="font-mono text-sm font-bold">{{ cfg.invoice_prefix }}/26-27/{{ cfg.invoice_starting_no|stringformat:"04d" }}</p>
+                <p class="text-slate-500">Format: {{ cfg.invoice_format }}</p>
+              </div>
+            </div>
+            <p class="mt-3 text-slate-600">Sample Item {% if cfg.inv_show_hsn %}(HSN: 3213){% endif %} — ₹288.00</p>
+            {% if cfg.inv_show_tax_breakdown %}<p class="mt-1 text-slate-500">Tax Breakdown: CGST {{ cfg.cgst_rate }}% + SGST {{ cfg.sgst_rate }}%</p>{% endif %}
+            {% if cfg.invoice_footer %}<p class="mt-3 border-t border-slate-100 pt-2 font-semibold text-slate-700">{{ cfg.invoice_footer }}</p>{% endif %}
+            {% if cfg.invoice_terms %}<p class="mt-1 text-[11px] text-slate-400">{{ cfg.invoice_terms }}</p>{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- D. Receipt & Printing + Live Preview & Test Print -->
+      <div x-show="section === 'receipt'" x-cloak class="space-y-5">
+        {% include "settings_app/_store_section_form.html" with form=receipt_form sec_key="receipt" sec_title="Receipt & Printing Settings" sec_desc="Configure thermal (58mm/80mm) or A4 receipt layout, header/footer, and barcode display." locked_entitlement=False %}
+        <div class="rounded-2xl border border-slate-200 bg-white p-6">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-400">Receipt Preview ({{ cfg.receipt_width }})</p>
+            <button type="button" onclick="window.print()"
+                    class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+              <i data-lucide="printer" class="h-4 w-4"></i>
+              <span>Test Print</span>
+            </button>
+          </div>
+          <div class="mx-auto mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 font-mono text-xs text-slate-800 {% if cfg.receipt_width == '58mm' %}max-w-[220px]{% elif cfg.receipt_width == 'A4' %}max-w-lg{% else %}max-w-xs{% endif %}">
+            <div class="border-b border-dashed border-slate-300 pb-2 text-center">
+              {% if cfg.rcpt_show_name %}<p class="text-sm font-bold">{{ cfg.display_name|default:store.name }}</p>{% endif %}
+              {% if cfg.rcpt_show_address and store.address %}<p>{{ store.address }}</p>{% endif %}
+              {% if cfg.rcpt_show_phone and store.phone %}<p>Ph: {{ store.phone }}</p>{% endif %}
+              {% if cfg.rcpt_show_gstin and store.gst_no %}<p>GSTIN: {{ store.gst_no }}</p>{% endif %}
+              {% if cfg.receipt_header %}<p class="italic">{{ cfg.receipt_header }}</p>{% endif %}
+            </div>
+            <div class="flex justify-between border-b border-dashed border-slate-300 py-2">
+              <span>Sample Item {% if cfg.rcpt_show_sku %}[SKU-01]{% endif %} × 1</span><span>₹100.00</span>
+            </div>
+            <div class="space-y-1 pt-2">
+              {% if cfg.rcpt_show_tax %}<div class="flex justify-between"><span>GST</span><span>₹15.25</span></div>{% endif %}
+              <div class="flex justify-between font-bold"><span>Total</span><span>₹100.00</span></div>
+              {% if cfg.rcpt_show_payment %}<div class="flex justify-between"><span>Paid (CASH)</span><span>₹100.00</span></div>{% endif %}
+            </div>
+            {% if cfg.receipt_footer %}<p class="mt-2 text-center">{{ cfg.receipt_footer }}</p>{% endif %}
+            <p class="mt-2 text-center font-semibold">{{ cfg.receipt_thank_you }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- E. Payments -->
+      <div x-show="section === 'payments'" x-cloak>
+        {% include "settings_app/_store_section_form.html" with form=payments_form sec_key="payments" sec_title="Payment Settings" sec_desc="Enable accepted payment methods, default mode, split payments, and customer credit." locked_entitlement=False %}
+      </div>
+
+      <!-- F. Inventory -->
+      <div x-show="section === 'inventory'" x-cloak>
+        {% if not entitlements.features.advanced_inventory %}
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+            <span>Expiry, batch, serial tracking, and adjustment approvals require an upgraded subscription plan.</span>
+            <a href="{% url 'settings_section' 'billing' %}" class="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white">Upgrade Plan</a>
+          </div>
+        {% endif %}
+        {% include "settings_app/_store_section_form.html" with form=inventory_form sec_key="inventory" sec_title="Inventory Settings" sec_desc="Control stock tracking, negative stock rules, barcode formats, and valuation." locked_entitlement=False %}
+      </div>
+
+      <!-- G. Products -->
+      <div x-show="section === 'products'" x-cloak>
+        {% include "settings_app/_store_section_form.html" with form=products_form sec_key="products" sec_title="Product Settings" sec_desc="Configure variants, SKUs, barcodes, categories, brands, and wholesale options." locked_entitlement=False %}
+      </div>
+
+      <!-- H. Customers -->
+      <div x-show="section === 'customers'" x-cloak>
+        {% include "settings_app/_store_section_form.html" with form=customers_form sec_key="customers" sec_title="Customer Settings" sec_desc="Configure guest checkout, required customer fields, GSTIN, credit limits, and loyalty." locked_entitlement=False %}
+      </div>
+
+      <!-- I. Sales -->
+      <div x-show="section === 'sales'" x-cloak>
+        {% include "settings_app/_store_section_form.html" with form=sales_form sec_key="sales" sec_title="Sales Settings" sec_desc="Control POS discounts, cancellation rules, hold/resume cart, and auto-printing." locked_entitlement=False %}
+      </div>
+
+      <!-- J. Cash Management -->
+      <div x-show="section === 'cash'" x-cloak>
+        {% include "settings_app/_store_section_form.html" with form=cash_form sec_key="cash" sec_title="Cash Management" sec_desc="Configure opening cash balance, cash in/out reasons, and end-of-day reconciliation." locked_entitlement=False %}
+      </div>
+
+      <!-- K. Store Timings -->
+      <div x-show="section === 'timings'" x-cloak>
+        {% include "settings_app/_store_section_form.html" with form=timings_form sec_key="timings" sec_title="Store Timings" sec_desc="Set store hours, working days, weekly holidays, and local timezone." locked_entitlement=False %}
+      </div>
+
+      <!-- L. Customization -->
+      <div x-show="section === 'customization'" x-cloak>
+        {% include "settings_app/_store_section_form.html" with form=customization_form sec_key="customization" sec_title="Store Customization" sec_desc="Customize display name, POS theme, brand colors, and default views." locked_entitlement=customization_locked locked_label="Advanced Customization" %}
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- Test Print Receipt (visible only during window.print()) -->
+<div class="hidden print:block mx-auto font-mono text-xs text-slate-900 {% if cfg.receipt_width == '58mm' %}max-w-[220px]{% elif cfg.receipt_width == 'A4' %}max-w-lg{% else %}max-w-xs{% endif %}">
+  <div class="border-b border-dashed border-slate-400 pb-2 text-center">
+    <p class="text-sm font-bold">{{ cfg.display_name|default:store.name }}</p>
+    {% if store.address %}<p>{{ store.address }}</p>{% endif %}
+    {% if store.phone %}<p>Ph: {{ store.phone }}</p>{% endif %}
+    {% if store.gst_no %}<p>GSTIN: {{ store.gst_no }}</p>{% endif %}
+    <p class="mt-1 font-semibold">*** TEST PRINT ***</p>
+  </div>
+  <div class="flex justify-between py-2"><span>Test Item × 1</span><span>₹100.00</span></div>
+  <div class="border-t border-dashed border-slate-400 pt-2 text-center">{{ cfg.receipt_thank_you }}</div>
+</div>
+
+<script>
+function storeSettingsApp() {
+  return {
+    section: "{{ active_section }}",
+    dirty: false,
+    busy: false,
+    previewStore: false,
+    toast: { ok: true, msg: "" },
+
+    notify(msg, ok = true) {
+      this.toast = { ok, msg };
+      if (ok) setTimeout(() => { if (this.toast.msg === msg) this.toast.msg = ""; }, 4000);
+    },
+
+    switchSection(key) {
+      if (this.dirty && !confirm("You have unsaved changes. Discard and switch section?")) return;
+      this.dirty = false;
+      this.section = key;
+      const base = key === "info" ? "{% url 'store_settings' %}" : "{% url 'store_settings' %}section/" + key + "/";
+      history.replaceState(null, "", base + "?store={{ store.pk }}");
+    },
+
+    switchStore(storeId) {
+      if (this.dirty && !confirm("Discard unsaved changes and switch stores?")) return;
+      location.href = "{% url 'store_settings' %}section/" + this.section + "/?store=" + encodeURIComponent(storeId);
+    },
+
+    async saveSection(formEl, sec) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'store_settings' %}api/section/" + sec + "/", {
+          method: "POST",
+          headers: { "X-CSRFToken": "{{ csrf_token }}" },
+          body: new FormData(formEl),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Unable to save settings.");
+        this.dirty = false;
+        if (sec === "customization") {
+          const fd = new FormData(formEl);
+          const p = fd.get("primary_color");
+          const s = fd.get("secondary_color");
+          if (p) {
+            document.documentElement.style.setProperty("--color-brand-500", p);
+            document.documentElement.style.setProperty("--color-brand-600", p);
+            document.documentElement.style.setProperty("--color-brand-700", `color-mix(in srgb, ${p} 85%, black)`);
+          }
+          if (s) {
+            document.documentElement.style.setProperty("--color-sidebar", s);
+            document.documentElement.style.setProperty("--color-sidebar-hover", `color-mix(in srgb, ${s} 85%, white)`);
+          }
+        }
+        this.notify(data.message || "Settings saved.", true);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async resetSection(sec) {
+      if (!confirm("Reset this section to default settings?")) return;
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const body = new URLSearchParams({ store_id: "{{ store.pk }}" });
+        const res = await fetch("{% url 'store_settings' %}api/section/" + sec + "/reset/", {
+          method: "POST",
+          headers: { "X-CSRFToken": "{{ csrf_token }}" },
+          body,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Unable to reset.");
+        this.dirty = false;
+        this.notify(data.message, true);
+        setTimeout(() => location.reload(), 500);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+  };
+}
+</script>
+{% endblock %}

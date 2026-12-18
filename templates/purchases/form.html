@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Edit Purchase {{ purchase.bill_no }}{% else %}Record Purchase{% endif %} · AHPOS{% endblock %}
+{% block content %}
+<div class="space-y-5" x-data="purchaseFormApp()">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">
+        {% if is_edit %}Edit Purchase {{ purchase.bill_no }}{% else %}Record Purchase{% endif %}
+      </h1>
+      <p class="text-sm text-slate-500">
+        {% if is_posted_edit %}
+          Controlled modification of a posted bill: stock deltas and supplier balances update automatically with an audit record.
+        {% else %}
+          Enter supplier invoice details, line-item GST &amp; discounts, or save as a Draft before posting stock.
+        {% endif %}
+      </p>
+    </div>
+    <a href="{% if is_edit %}{% url 'purchase_detail' purchase.pk %}{% else %}{% url 'purchases' %}{% endif %}"
+       class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+      ← Back
+    </a>
+  </div>
+
+  {% if is_posted_edit %}
+    <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <strong>Posted Purchase Edit Mode:</strong> Changing quantities appends stock adjustment deltas without erasing historical movements. Previously paid amounts (₹{{ purchase.paid_amount|floatformat:2 }}) are preserved.
+    </div>
+  {% endif %}
+
+  <form method="post" class="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+    {% csrf_token %}
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Supplier *</label>
+        {{ form.supplier }}
+        {% if form.supplier.errors %}<p class="mt-1 text-xs text-rose-600">{{ form.supplier.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Bill / Invoice #</label>
+        {{ form.bill_no }}
+        {% if form.bill_no.errors %}<p class="mt-1 text-xs text-rose-600">{{ form.bill_no.errors.0 }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Status *</label>
+        {{ form.status }}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Purchase Date *</label>
+        {{ form.date }}
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">Payment Due Date</label>
+        {{ form.due_date }}
+      </div>
+      {% if is_posted_edit %}
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-rose-700">Reason for Modification *</label>
+          {{ form.edit_reason }}
+          {% if form.edit_reason.errors %}<p class="mt-1 text-xs text-rose-600">{{ form.edit_reason.errors.0 }}</p>{% endif %}
+        </div>
+      {% endif %}
+    </div>
+
+    {{ items.management_form }}
+    <div>
+      <div class="mb-2 flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-800">Purchase Line Items</h2>
+        <button type="button" @click="addRow()"
+                class="rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-100">
+          + Add Product Row
+        </button>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 font-semibold uppercase tracking-wide text-slate-500">
+            <tr>
+              <th class="px-3 py-2.5 min-w-[210px]">Product</th>
+              <th class="px-3 py-2.5 w-24">Qty</th>
+              <th class="px-3 py-2.5 w-28">Cost Price (₹)</th>
+              <th class="px-3 py-2.5 w-24">Disc (₹)</th>
+              <th class="px-3 py-2.5 w-24">GST (%)</th>
+              <th class="px-3 py-2.5 w-28 text-right">Line Total</th>
+              <th class="px-3 py-2.5 w-16 text-center">Del</th>
+            </tr>
+          </thead>
+          <tbody id="items-body" class="divide-y divide-slate-100">
+            {% for f in items %}
+              <tr class="item-row" data-row>
+                {% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}
+                <td class="px-3 py-2">{{ f.product }}</td>
+                <td class="px-3 py-2">{{ f.qty }}</td>
+                <td class="px-3 py-2">{{ f.cost_price }}</td>
+                <td class="px-3 py-2">{{ f.discount }}</td>
+                <td class="px-3 py-2">{{ f.gst_rate }}</td>
+                <td class="px-3 py-2 text-right font-semibold text-slate-800" data-line-total>₹0.00</td>
+                <td class="px-3 py-2 text-center">
+                  <label class="inline-flex items-center gap-1 text-rose-600 cursor-pointer">
+                    {{ f.DELETE }} <span class="text-[11px]">Rm</span>
+                  </label>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid gap-6 border-t border-slate-100 pt-4 lg:grid-cols-2">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Bill Discount (₹)</label>
+          {{ form.discount }}
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Additional Charges / Freight (₹)</label>
+          {{ form.additional_charges }}
+        </div>
+        <div class="sm:col-span-2">
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Notes</label>
+          {{ form.notes }}
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
+        <div class="flex justify-between text-slate-600">
+          <span>Taxable Subtotal</span>
+          <span class="font-semibold text-slate-900" x-text="'₹' + subtotal.toFixed(2)"></span>
+        </div>
+        <div class="flex justify-between text-slate-600">
+          <span>Input GST Total</span>
+          <span class="font-semibold text-slate-900" x-text="'₹' + tax.toFixed(2)"></span>
+        </div>
+        <div class="flex justify-between text-slate-600">
+          <span>Bill Discount</span>
+          <span class="font-semibold text-rose-600" x-text="'-₹' + billDiscount.toFixed(2)"></span>
+        </div>
+        <div class="flex justify-between text-slate-600">
+          <span>Additional Charges</span>
+          <span class="font-semibold text-slate-900" x-text="'+₹' + addCharges.toFixed(2)"></span>
+        </div>
+        <div class="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
+          <span>Grand Total</span>
+          <span x-text="'₹' + grandTotal.toFixed(2)"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-end gap-3">
+      <a href="{% if is_edit %}{% url 'purchase_detail' purchase.pk %}{% else %}{% url 'purchases' %}{% endif %}"
+         class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">
+        Cancel
+      </a>
+      <button type="submit" class="rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-700">
+        {% if is_edit %}Save Changes{% else %}Save Purchase{% endif %}
+      </button>
+    </div>
+  </form>
+</div>
+
+<template id="empty-row-template">
+  <tr class="item-row" data-row>
+    {% for hidden in items.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
+    <td class="px-3 py-2">{{ items.empty_form.product }}</td>
+    <td class="px-3 py-2">{{ items.empty_form.qty }}</td>
+    <td class="px-3 py-2">{{ items.empty_form.cost_price }}</td>
+    <td class="px-3 py-2">{{ items.empty_form.discount }}</td>
+    <td class="px-3 py-2">{{ items.empty_form.gst_rate }}</td>
+    <td class="px-3 py-2 text-right font-semibold text-slate-800" data-line-total>₹0.00</td>
+    <td class="px-3 py-2 text-center">
+      <label class="inline-flex items-center gap-1 text-rose-600 cursor-pointer">
+        {{ items.empty_form.DELETE }} <span class="text-[11px]">Rm</span>
+      </label>
+    </td>
+  </tr>
+</template>
+
+{{ product_meta|json_script:"purchase-product-meta" }}
+<script>
+function purchaseFormApp() {
+  const meta = JSON.parse(document.getElementById("purchase-product-meta").textContent || "{}");
+  return {
+    subtotal: 0,
+    tax: 0,
+    billDiscount: 0,
+    addCharges: 0,
+    grandTotal: 0,
+    init() {
+      this.bindEvents();
+      this.recalc();
+    },
+    bindEvents() {
+      const form = this.$root.querySelector("form");
+      form.addEventListener("input", () => this.recalc());
+      form.addEventListener("change", (e) => {
+        if (e.target && e.target.name && e.target.name.endsWith("-product")) {
+          const info = meta[e.target.value];
+          if (info) {
+            const row = e.target.closest("tr");
+            const costEl = row.querySelector("input[name$='-cost_price']");
+            const gstEl = row.querySelector("input[name$='-gst_rate']");
+            if (costEl && (!costEl.value || parseFloat(costEl.value) === 0)) costEl.value = info.cost.toFixed(2);
+            if (gstEl && (!gstEl.value || parseFloat(gstEl.value) === 0)) gstEl.value = info.gst.toFixed(2);
+          }
+        }
+        this.recalc();
+      });
+    },
+    addRow() {
+      const totalForms = document.querySelector("input[name$='-TOTAL_FORMS']");
+      const idx = parseInt(totalForms.value, 10);
+      const html = document.getElementById("empty-row-template").innerHTML.replaceAll("__prefix__", idx);
+      document.getElementById("items-body").insertAdjacentHTML("beforeend", html);
+      totalForms.value = idx + 1;
+      this.recalc();
+    },
+    recalc() {
+      let sub = 0, gstSum = 0;
+      document.querySelectorAll("#items-body tr[data-row]").forEach((row) => {
+        const del = row.querySelector("input[name$='-DELETE']");
+        if (del && del.checked) {
+          row.classList.add("opacity-40");
+          row.querySelector("[data-line-total]").textContent = "₹0.00";
+          return;
+        }
+        row.classList.remove("opacity-40");
+        const qty = parseFloat(row.querySelector("input[name$='-qty']")?.value || 0) || 0;
+        const cost = parseFloat(row.querySelector("input[name$='-cost_price']")?.value || 0) || 0;
+        const disc = parseFloat(row.querySelector("input[name$='-discount']")?.value || 0) || 0;
+        const gstRate = parseFloat(row.querySelector("input[name$='-gst_rate']")?.value || 0) || 0;
+        const base = Math.max(0, (qty * cost) - disc);
+        const gst = base * gstRate / 100;
+        const line = base + gst;
+        sub += base;
+        gstSum += gst;
+        row.querySelector("[data-line-total]").textContent = "₹" + line.toFixed(2);
+      });
+      const bDisc = parseFloat(document.querySelector("input[name='discount']")?.value || 0) || 0;
+      const charges = parseFloat(document.querySelector("input[name='additional_charges']")?.value || 0) || 0;
+      this.subtotal = sub;
+      this.tax = gstSum;
+      this.billDiscount = bDisc;
+      this.addCharges = charges;
+      this.grandTotal = Math.max(0, sub + gstSum - bDisc + charges);
+    }
+  };
+}
+</script>
+{% endblock %}

@@ -1,0 +1,1499 @@
+{% load static %}
+<!doctype html>
+<html lang="en" class="h-full {% if store_cfg.pos_theme == 'dark' %}dark{% endif %}">
+<head>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>POS Terminal · {{ request.shop.name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/output.css' %}">
+  {% if store_cfg %}
+  <style>
+    :root {
+      --color-brand-500: {{ store_cfg.primary_color|default:'#6366f1' }};
+      --color-brand-600: {{ store_cfg.primary_color|default:'#4f46e5' }};
+      --color-brand-700: color-mix(in srgb, {{ store_cfg.primary_color|default:'#4f46e5' }} 85%, black);
+      --color-sidebar: {{ store_cfg.secondary_color|default:'#141a3a' }};
+      --color-sidebar-hover: color-mix(in srgb, {{ store_cfg.secondary_color|default:'#141a3a' }} 85%, white);
+    }
+  </style>
+  {% endif %}
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="h-full bg-slate-50 font-sans text-slate-800 antialiased">
+<div x-data="pos()" @keydown.window="keys($event)" class="flex h-screen flex-col overflow-hidden print:hidden">
+
+  <!-- Standalone POS Header Bar -->
+  <header class="relative flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 print:hidden">
+    <div class="flex shrink-0 items-center gap-3">
+      <a href="{% url 'dashboard' %}" title="Back to Dashboard"
+         class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        <i data-lucide="arrow-left" class="h-4 w-4"></i>
+        <span class="hidden sm:inline">Dashboard</span>
+      </a>
+      {% if active_store.logo %}
+        <img src="{{ active_store.logo.url }}" alt="{{ active_store.name }}" class="h-9 w-9 rounded-xl object-cover ring-1 ring-slate-200">
+      {% endif %}
+      <div class="leading-tight">
+        <p class="text-sm font-bold text-slate-900">{{ store_cfg.display_name|default:active_store.name|default:"POS Terminal" }}</p>
+        <div class="relative inline-block" x-data="{ bOpen: false, async switchPosBranch(id) {
+               const fd = new FormData();
+               fd.append('store_id', id);
+               const res = await fetch('{% url 'global_store_switch' %}', {
+                 method: 'POST',
+                 headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+                 body: fd
+               });
+               if (res.ok) window.location.reload();
+             } }">
+          {% if shop_stores|length > 1 %}
+            <button type="button" @click="bOpen = !bOpen"
+                    class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-brand-600">
+              <span>{{ request.shop.name }} · <strong class="text-slate-700">{{ active_store.name|default:"Main Branch" }}</strong></span>
+              <span>▾</span>
+            </button>
+            <div x-show="bOpen" x-cloak @click.outside="bOpen = false"
+                 class="absolute left-0 z-40 mt-1.5 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+              {% for st in shop_stores %}
+                <button type="button" @click="switchPosBranch({{ st.pk }})"
+                        class="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-slate-50 {% if active_store and st.pk == active_store.pk %}bg-brand-50 font-bold text-brand-700{% else %}text-slate-700{% endif %}">
+                  <span class="truncate">{{ st.name }}</span>
+                  {% if active_store and st.pk == active_store.pk %}<span class="text-[10px] text-emerald-700">Active</span>{% endif %}
+                </button>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="text-[11px] text-slate-500">{{ request.shop.name }} · {{ active_store.name|default:"Main Branch" }}</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Center search / barcode bar -->
+    <div class="relative flex min-w-0 max-w-2xl flex-1 items-center gap-2">
+      <div class="relative min-w-0 flex-1">
+        <i data-lucide="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"></i>
+        <input x-ref="search" x-model="q" @input.debounce.300ms="find()" @keydown.enter.prevent="scan()" autofocus
+               placeholder="Scan barcode, SKU or search product (F2)"
+               class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm text-slate-800 placeholder-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20">
+      </div>
+      <button type="button" @click="scan()"
+              class="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+        <i data-lucide="scan-barcode" class="h-4 w-4"></i>
+        <span class="hidden md:inline">Scan Barcode</span>
+      </button>
+      <button x-show="lastSale && !receiptModal" x-cloak type="button" @click="receiptModal = true"
+              class="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
+        <i data-lucide="receipt" class="h-4 w-4"></i>
+        <span x-text="'Last: ' + (lastSale?.invoice_no || '')"></span>
+      </button>
+
+      <div x-show="q && results.length" @click.outside="results = []"
+           class="absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+        <template x-for="p in results" :key="p.id">
+          <button type="button" @click="add(p)"
+                  class="flex w-full items-center justify-between border-b border-slate-100 px-4 py-2.5 text-left text-sm last:border-b-0 hover:bg-slate-50">
+            <span>
+              <span class="font-semibold text-slate-900" x-text="p.name"></span>
+              <span class="ml-2 text-xs text-slate-400" x-text="p.sku"></span>
+            </span>
+            <span class="text-xs font-medium text-slate-600" x-text="'₹' + p.price.toFixed(2) + ' · stock ' + p.stock"></span>
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <!-- Right user & quick exit -->
+    <div class="flex shrink-0 items-center gap-2">
+      {% if active_shift %}
+        <a href="{% url 'cash_dashboard' %}" title="Cash Shift Open"
+           class="hidden items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 md:inline-flex">
+          <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+          <span>{{ active_shift.shift_code }} · ₹{{ shift_summary.expected_cash }}</span>
+        </a>
+      {% elif store_cfg.require_opening_cash %}
+        <a href="{% url 'cash_shift_open' %}"
+           class="hidden items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 md:inline-flex">
+          <span>Start Shift Required</span>
+        </a>
+      {% else %}
+        <a href="{% url 'cash_dashboard' %}"
+           class="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 md:inline-flex">
+          <span>Cash Shift</span>
+        </a>
+      {% endif %}
+      <a href="{% url 'sales' %}" class="hidden rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 md:inline-flex">
+        Sales
+      </a>
+      <div class="hidden items-center gap-2 sm:flex">
+        <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">{{ user.initials }}</span>
+        <span class="leading-tight">
+          <span class="block text-xs font-semibold text-slate-800">{{ user.get_full_name|default:user.username }}</span>
+          <span class="block text-[11px] text-slate-500">{{ user.get_role_display }}</span>
+        </span>
+      </div>
+      <form method="post" action="{% url 'accounts:logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <!-- Mobile / Tablet Tab Switcher (Cart vs Keypad/Grid) -->
+  <div class="grid shrink-0 grid-cols-2 gap-2 border-b border-slate-200 bg-white px-3 py-2 lg:hidden print:hidden">
+    <button type="button" @click="mobileTab = 'cart'"
+            :class="mobileTab === 'cart' ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700'"
+            class="flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-bold transition">
+      <span>Cart (<span x-text="items.length"></span>)</span>
+      <span x-text="'₹' + rs(total())"></span>
+    </button>
+    <button type="button" @click="mobileTab = 'actions'"
+            :class="mobileTab === 'actions' ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700'"
+            class="flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-bold transition">
+      <span x-text="posLayout === 'grid' ? 'Products & Pay' : 'Keypad & Pay'"></span>
+    </button>
+  </div>
+
+  <!-- Main 2-column POS workspace -->
+  <main class="grid min-h-0 flex-1 gap-4 p-3 lg:grid-cols-12 lg:p-4 print:hidden">
+
+    <!-- Left: Cart table + Customer + Totals -->
+    <section :class="mobileTab === 'cart' ? 'flex' : 'hidden lg:flex'"
+             class="min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-7 xl:col-span-8 lg:h-full">
+      <div class="flex min-h-0 flex-1 flex-col overflow-auto">
+        <table class="min-w-full text-left text-sm">
+          <thead class="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+            <tr>
+              <th class="px-4 py-3">Product Name</th>
+              <th class="px-3 py-3 text-center">Quantity</th>
+              <th class="px-3 py-3 text-right">MRP</th>
+              <th class="px-3 py-3 text-right">Price</th>
+              <th class="px-3 py-3 text-right">Discount</th>
+              <th class="px-4 py-3 text-right">Amount</th>
+              <th class="w-10 px-2 py-3"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <template x-for="(i, n) in items" :key="i.id">
+              <tr @click="sel = n" :class="sel === n ? 'bg-brand-600/10' : 'hover:bg-slate-50/70'" class="cursor-pointer transition">
+                <td class="px-4 py-3">
+                  <p class="font-semibold text-slate-900" x-text="i.name"></p>
+                  <p class="text-xs text-slate-400" x-text="i.sku || ''"></p>
+                </td>
+                <td class="px-3 py-3 text-center">
+                  <div class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1 py-0.5">
+                    <button type="button" @click.stop="i.qty > 1 ? i.qty-- : (items.splice(n, 1), sel = 0)"
+                            class="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100">−</button>
+                    <span class="min-w-[2rem] text-center font-semibold" x-text="i.qty"></span>
+                    <button type="button" @click.stop="i.qty++"
+                            class="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100">+</button>
+                  </div>
+                </td>
+                <td class="px-3 py-3 text-right text-slate-500" x-text="i.mrp != null ? '₹' + Number(i.mrp).toFixed(2) : '—'"></td>
+                <td class="px-3 py-3 text-right font-medium text-slate-700" x-text="'₹' + Number(i.price).toFixed(2)"></td>
+                <td class="px-3 py-3 text-right text-slate-500"
+                    x-text="i.base > i.price ? '₹' + ((i.base - i.price) * i.qty).toFixed(2) : '₹0.00'"></td>
+                <td class="px-4 py-3 text-right font-bold text-slate-900" x-text="'₹' + rs(line(i))"></td>
+                <td class="px-2 py-3 text-center">
+                  <button type="button" @click.stop="items.splice(n, 1); sel = 0"
+                          class="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600">✕</button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+
+        <div x-show="!items.length" class="flex flex-1 flex-col items-center justify-center px-6 py-8 text-center">
+          <p class="text-base font-bold text-slate-400">No items</p>
+          <p class="mt-1 text-xs text-slate-400">Add products to the bill using barcode, code or search (F2)</p>
+        </div>
+      </div>
+
+      <!-- Customer + Totals Footer -->
+      <div class="mt-auto shrink-0 border-t border-slate-200 bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2">
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm text-slate-600">
+            <i data-lucide="user" class="h-4 w-4 shrink-0 text-slate-400"></i>
+            <span class="shrink-0 text-xs font-medium text-slate-500">Customer:</span>
+            <select x-ref="customer" x-model="customer" @change="redeemPoints = 0"
+                    class="max-w-xs rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-brand-500 focus:outline-none">
+              <option value="">Walk-in customer</option>
+              {% for c in customers %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+            </select>
+            <template x-if="selectedCustomer()">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <a :href="'/customers/' + selectedCustomer().id + '/statement/'" target="_blank"
+                   class="rounded-full px-2 py-0.5 text-[11px] font-semibold transition"
+                   :class="selectedCustomer().credit_balance > 0 ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'">
+                  Due: ₹<span x-text="selectedCustomer().credit_balance.toFixed(2)"></span>
+                  <template x-if="selectedCustomer().credit_limit !== null">
+                    <span class="opacity-75" x-text="' / ₹' + selectedCustomer().credit_limit.toFixed(0)"></span>
+                  </template>
+                </a>
+                <template x-if="LOYALTY_ENABLED">
+                  <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200"
+                        x-text="selectedCustomer().loyalty_points + ' pts'"></span>
+                </template>
+              </div>
+            </template>
+          </div>
+          <button x-show="items.length" type="button" @click="voidOrder()"
+                  class="text-xs font-semibold text-red-600 hover:underline">Clear all</button>
+        </div>
+
+        <div class="grid grid-cols-2 items-center gap-3 px-4 py-2.5 sm:grid-cols-4">
+          <div>
+            <p class="text-[11px] text-slate-500">Items</p>
+            <p class="text-base font-bold text-slate-900" x-text="items.length"></p>
+          </div>
+          <div>
+            <p class="text-[11px] text-slate-500">Subtotal</p>
+            <p class="text-base font-bold text-slate-900" x-text="'₹' + rs(subtotal())"></p>
+          </div>
+          <div>
+            <p class="text-[11px] text-slate-500">GST ({% if store_cfg.tax_calc_mode == 'exclusive' %}excl.{% else %}incl.{% endif %}) · Disc</p>
+            <p class="text-xs font-bold text-slate-700"
+               x-text="'₹' + rs(gst()) + (Number(discount) ? ' · -₹' + rs(paise(discount)) : '')"></p>
+          </div>
+          <div class="rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-1.5">
+            <p class="text-[11px] font-medium text-brand-700">Total</p>
+            <p class="text-lg font-bold text-slate-900" x-text="'₹' + rs(total())"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Dynamic Keypad OR Touch Product Grid & Payment -->
+    <section :class="mobileTab === 'actions' ? 'flex' : 'hidden lg:flex'"
+             class="min-h-0 flex-1 flex-col gap-2.5 lg:col-span-5 xl:col-span-4 lg:h-full">
+      <p x-show="error" x-text="error" class="shrink-0 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-700"></p>
+
+      <!-- Mode Switch Header (Keypad vs Product Grid) -->
+      <div class="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-1.5">
+        <div class="grid flex-1 grid-cols-2 gap-1 text-xs font-semibold">
+          <button type="button" @click="posLayout = 'keypad'"
+                  :class="posLayout === 'keypad' ? 'bg-brand-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50'"
+                  class="rounded-lg py-1.5 transition">Keypad</button>
+          <button type="button" @click="posLayout = 'grid'"
+                  :class="posLayout === 'grid' ? 'bg-brand-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50'"
+                  class="rounded-lg py-1.5 transition">Product Grid</button>
+        </div>
+        <button type="button" @click="openPay()"
+                class="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
+          Pay (F9)
+        </button>
+      </div>
+
+      <!-- Layout A: Touch Product Grid (when default_pos_layout = 'grid' or toggled) -->
+      <div x-show="posLayout === 'grid'" x-cloak class="flex min-h-0 flex-1 flex-col gap-2.5">
+        <div class="flex shrink-0 gap-1.5 overflow-x-auto pb-1 text-xs font-semibold">
+          <button type="button" @click="gridCat = ''"
+                  :class="gridCat === '' ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white text-slate-600'"
+                  class="shrink-0 rounded-full px-3 py-1">All</button>
+          {% for cat in grid_categories %}
+            <button type="button" @click="gridCat = '{{ cat|escapejs }}'"
+                    :class="gridCat === '{{ cat|escapejs }}' ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white text-slate-600'"
+                    class="shrink-0 rounded-full px-3 py-1">{{ cat }}</button>
+          {% endfor %}
+        </div>
+
+        <div class="grid min-h-0 flex-1 auto-rows-max grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+          <template x-for="gp in filteredGridProducts()" :key="gp.id">
+            <button type="button" @click="add(gp)"
+                    class="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white p-2 text-left transition hover:border-brand-500 hover:shadow-sm">
+              <div class="mb-1.5 flex h-16 w-full items-center justify-center overflow-hidden rounded-lg bg-slate-100">
+                <template x-if="gp.image_url">
+                  <img :src="gp.image_url" :alt="gp.name" class="h-full w-full object-cover">
+                </template>
+                <template x-if="!gp.image_url">
+                  <span class="text-xs font-bold text-slate-400" x-text="gp.name.slice(0, 2).toUpperCase()"></span>
+                </template>
+              </div>
+              <p class="line-clamp-2 text-xs font-semibold leading-tight text-slate-900" x-text="gp.name"></p>
+              <div class="mt-1 flex items-center justify-between text-[11px]">
+                <span class="font-bold text-brand-700" x-text="'₹' + gp.price.toFixed(0)"></span>
+                <span class="text-slate-400" x-text="gp.stock + ' in'"></span>
+              </div>
+            </button>
+          </template>
+        </div>
+
+        <div class="grid shrink-0 grid-cols-4 gap-2">
+          <button type="button" class="pos-btn h-14" @click="quantity()">
+            <i data-lucide="hash"></i><span>Qty</span>
+          </button>
+          <button type="button" class="pos-btn h-14" @click="askDiscount()">
+            <i data-lucide="percent"></i><span>Disc</span>
+          </button>
+          <button type="button" class="pos-btn h-14" @click="openCustomerPicker()">
+            <i data-lucide="user"></i><span>Cust</span>
+          </button>
+          <button type="button" @click="openPay()"
+                  class="flex h-14 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl bg-brand-600 text-xs font-bold text-white hover:bg-brand-700">
+            <i data-lucide="wallet" class="h-4 w-4"></i><span>Pay</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Layout B: Action Keypad (default 'keypad') -->
+      <div x-show="posLayout === 'keypad'" class="flex min-h-0 flex-1 flex-col gap-2.5">
+        <!-- Row 1: Search, Quantity, New sale -->
+        <div class="grid flex-1 grid-cols-3 gap-2.5">
+          <button type="button" class="pos-btn" @click="$refs.search.focus()">
+            <i data-lucide="search"></i><span>Search (F2)</span>
+          </button>
+          <button type="button" class="pos-btn" @click="quantity()">
+            <i data-lucide="hash"></i><span>Quantity</span>
+          </button>
+          <button type="button" class="pos-btn" @click="newSale()">
+            <i data-lucide="file-plus"></i><span>New sale</span>
+          </button>
+        </div>
+
+        <!-- Row 2: Dynamic Store-Enabled Payment Modes -->
+        <div class="grid flex-1 gap-2"
+             style="grid-template-columns: repeat({{ enabled_modes|length|default:1 }}, minmax(0, 1fr));">
+          {% for pm in enabled_modes %}
+            <button type="button"
+                    class="pos-btn {{ pm.css }}"
+                    @click="{% if pm.key == 'cash' %}openPay('cash'){% else %}quick('{{ pm.key }}'){% endif %}">
+              <i data-lucide="{{ pm.icon }}"></i><span>{{ pm.label }}</span>
+            </button>
+          {% endfor %}
+        </div>
+
+        <!-- Row 3: Drawer, Discount, Price, Customer -->
+        <div class="grid flex-1 grid-cols-4 gap-2.5">
+          <button type="button" class="pos-btn border-amber-200 bg-amber-50/70 text-amber-800 hover:border-amber-400 hover:text-amber-900" @click="drawer()">
+            <i data-lucide="archive"></i><span>Drawer</span>
+          </button>
+          <button type="button" class="pos-btn" @click="askDiscount()">
+            <i data-lucide="percent"></i><span>Discount</span>
+          </button>
+          <button type="button" class="pos-btn" @click="price()">
+            <i data-lucide="tag"></i><span>Price</span>
+          </button>
+          <button type="button" class="pos-btn" @click="openCustomerPicker()">
+            <i data-lucide="user"></i><span>Customer</span>
+          </button>
+        </div>
+
+        <!-- Row 4: Save sale, Refund, Payment (F9) x2 -->
+        <div class="grid flex-1 grid-cols-4 gap-2.5">
+          <button type="button" class="pos-btn" @click="save()">
+            <i data-lucide="save"></i><span>Save sale</span>
+          </button>
+          <button type="button" class="pos-btn border-rose-200 bg-rose-50/60 text-rose-700 hover:border-rose-400 hover:text-rose-800" @click="openRefundModal()">
+            <i data-lucide="undo-2"></i><span>Refund</span>
+          </button>
+          <button type="button" @click="openPay()"
+                  class="col-span-2 flex h-full min-h-14 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 text-center text-xs font-bold text-white shadow-sm transition hover:bg-brand-700 [&_svg]:h-5 [&_svg]:w-5">
+            <i data-lucide="wallet"></i><span>Payment (F9)</span>
+          </button>
+        </div>
+
+        <!-- Row 5: Lock, Open saved, Void order, More -->
+        <div class="grid flex-1 grid-cols-4 gap-2.5">
+          <button type="button" class="pos-btn" @click="openLockModal()">
+            <i data-lucide="lock"></i><span>Lock</span>
+          </button>
+          <button type="button" class="pos-btn" @click="resume()">
+            <i data-lucide="folder-open"></i>
+            <span x-text="held.length ? 'Saved (' + held.length + ')' : 'Saved'"></span>
+          </button>
+          <button type="button" class="pos-btn border-red-200 bg-red-50/70 text-red-700 hover:border-red-400 hover:text-red-800" @click="voidOrder()">
+            <i data-lucide="x-circle"></i><span>Void order</span>
+          </button>
+          <button type="button" class="pos-btn" @click="more = !more">
+            <i data-lucide="ellipsis"></i><span>More</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- More options drawer -->
+      <div x-show="more" class="shrink-0 space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm">
+        <button type="button" @click="resume()" class="block font-semibold text-slate-700 hover:text-brand-600"
+                x-text="'Open saved sale (' + held.length + ')'"></button>
+        <a href="{% url 'products' %}" class="block font-semibold text-slate-700 hover:text-brand-600">Products</a>
+        <a href="{% url 'sales' %}" class="block font-semibold text-slate-700 hover:text-brand-600">Sales history</a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Payment & Return Change Modal -->
+  <div x-show="paying" x-cloak
+       x-transition:enter="transition ease-out duration-150"
+       x-transition:enter-start="opacity-0"
+       x-transition:enter-end="opacity-100"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="!busy && (paying = false)" class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Receive Payment</h2>
+          <p class="text-xs text-slate-500">Enter amount given by customer to calculate change</p>
+        </div>
+        <button type="button" :disabled="busy" @click="paying = false" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50">✕</button>
+      </div>
+
+      <div class="mt-4 space-y-2 rounded-xl bg-slate-50 px-4 py-3">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-600">Bill Total</span>
+          <span class="text-lg font-bold text-slate-900" x-text="'₹' + rs(total())"></span>
+        </div>
+        <template x-if="selectedCustomer()">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2 text-xs">
+            <span class="font-medium text-slate-600">
+              Customer: <strong class="text-slate-900" x-text="selectedCustomer().name"></strong>
+            </span>
+            <span :class="selectedCustomer().credit_balance > 0 ? 'font-semibold text-rose-700' : 'text-slate-500'">
+              Existing Due: ₹<span x-text="selectedCustomer().credit_balance.toFixed(2)"></span>
+              <template x-if="selectedCustomer().credit_limit !== null">
+                <span x-text="' · Limit ₹' + selectedCustomer().credit_limit.toFixed(0)"></span>
+              </template>
+            </span>
+          </div>
+        </template>
+        <template x-if="LOYALTY_ENABLED && selectedCustomer() && selectedCustomer().loyalty_points > 0">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
+            <div class="text-xs">
+              <span class="font-semibold text-indigo-700">Loyalty Points: <span x-text="selectedCustomer().loyalty_points"></span> pts</span>
+              <span class="text-slate-500" x-text="'(₹' + LOYALTY_POINT_VALUE + '/pt)'"></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input type="number" min="0" :max="maxRedeemablePoints()" x-model.number="redeemPoints"
+                     placeholder="Redeem pts"
+                     class="w-24 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none">
+              <button type="button" @click="redeemPoints = maxRedeemablePoints()"
+                      class="rounded-lg bg-indigo-100 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-200">Max</button>
+            </div>
+          </div>
+        </template>
+        <template x-if="loyaltyDiscountPaise() > 0">
+          <div class="flex items-center justify-between border-t border-indigo-200/80 pt-2 text-xs font-semibold text-indigo-700">
+            <span>Loyalty Discount (<span x-text="effectiveRedeemPoints()"></span> pts)</span>
+            <span x-text="'-₹' + rs(loyaltyDiscountPaise())"></span>
+          </div>
+        </template>
+        <template x-if="loyaltyDiscountPaise() > 0">
+          <div class="flex items-center justify-between border-t border-slate-200 pt-1.5">
+            <span class="text-sm font-bold text-slate-800">Net Payable</span>
+            <span class="text-xl font-bold text-brand-700" x-text="'₹' + rs(payableTotal())"></span>
+          </div>
+        </template>
+      </div>
+
+      <div class="mt-3 flex flex-wrap gap-1.5">
+        <button type="button" @click="split.cash = Number(rs(payableTotal())); delete split.credit;"
+                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          Exact
+        </button>
+        <template x-for="note in [100, 200, 500, 1000, 2000]" :key="note">
+          <button type="button" @click="split.cash = note"
+                  class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  x-text="'₹' + note"></button>
+        </template>
+        <template x-if="canAllowPartialOrCredit() && selectedCustomer()">
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" @click="putRemainingOnDue()"
+                    x-show="nonCreditPaid() > 0 && nonCreditPaid() < payableTotal()"
+                    class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100">
+              Rest on Due
+            </button>
+            <button type="button" @click="putFullOnDue()"
+                    class="rounded-lg border border-rose-300 bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-800 hover:bg-rose-200">
+              Full Due (Udhar)
+            </button>
+          </div>
+        </template>
+      </div>
+
+      <div class="mt-3 grid grid-cols-2 gap-3">
+        <template x-for="pm in enabledModes" :key="pm.key">
+          <div>
+            <label class="mb-1 block text-xs font-medium"
+                   :class="pm.key === 'credit' ? 'font-semibold text-rose-700' : 'text-slate-600'"
+                   x-text="pm.label + ' ₹'"></label>
+            <input :data-pay-mode="pm.key"
+                   type="number" min="0" step="0.01" x-model.number="split[pm.key]"
+                   @keydown.enter.prevent="paySplit()" placeholder="0.00"
+                   class="pos-input"
+                   :class="pm.key === 'credit' ? 'border-rose-200 bg-rose-50/40 text-rose-900 focus:border-rose-400' : ''">
+          </div>
+        </template>
+        <template x-if="canAllowPartialOrCredit() && !enabledModes.some(m => m.key === 'credit')">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-rose-700">Credit / Due ₹</label>
+            <input data-pay-mode="credit"
+                   type="number" min="0" step="0.01" x-model.number="split.credit"
+                   @keydown.enter.prevent="paySplit()" placeholder="0.00"
+                   class="pos-input border-rose-200 bg-rose-50/40 text-rose-900 focus:border-rose-400">
+          </div>
+        </template>
+      </div>
+
+      <div x-show="!canAllowPartialOrCredit()"
+           class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <span>Want to sell on Customer Credit / Due? Enable it in Store Payment Settings.</span>
+        {% if request.user.role != "cashier" %}
+          <a href="{% url 'store_settings_section' 'payments' %}" class="font-semibold text-brand-600 hover:underline">
+            Payment Settings →
+          </a>
+        {% endif %}
+      </div>
+
+      <div class="mt-4 rounded-xl border p-3.5"
+           :class="nonCreditPaid() >= payableTotal() ? 'border-emerald-200 bg-emerald-50' : (canAllowPartialOrCredit() ? 'border-rose-200 bg-rose-50' : 'border-amber-200 bg-amber-50')">
+        <div class="flex items-center justify-between text-xs font-medium"
+             :class="nonCreditPaid() >= payableTotal() ? 'text-emerald-700' : (canAllowPartialOrCredit() ? 'text-rose-700' : 'text-amber-700')">
+          <span>Settled Now: <strong x-text="'₹' + rs(nonCreditPaid())"></strong></span>
+          <span x-show="nonCreditPaid() < payableTotal() && !canAllowPartialOrCredit()">Balance due</span>
+          <span x-show="nonCreditPaid() < payableTotal() && canAllowPartialOrCredit()">Credit / Udhar Due</span>
+          <span x-show="nonCreditPaid() >= payableTotal()">Return to customer</span>
+        </div>
+        <p class="mt-1 text-2xl font-bold"
+           :class="nonCreditPaid() >= payableTotal() ? 'text-emerald-800' : (canAllowPartialOrCredit() ? 'text-rose-800' : 'text-amber-800')"
+           x-text="'₹' + rs(nonCreditPaid() >= payableTotal() ? changeDue() : creditDuePaise())"></p>
+        <p x-show="nonCreditPaid() < payableTotal() && canAllowPartialOrCredit() && !selectedCustomer()"
+           class="mt-1 text-[11px] font-medium text-rose-700">
+          Select a named customer to bill remaining balance on Credit / Udhar.
+        </p>
+      </div>
+
+      <p x-show="error" x-text="error" class="mt-3 rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700"></p>
+
+      <div class="mt-4 flex gap-2">
+        <button type="button" :disabled="busy" @click="paying = false"
+                class="w-1/3 rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+          Cancel
+        </button>
+        <button type="button" @click="paySplit()"
+                :disabled="busy || (!canAllowPartialOrCredit() && nonCreditPaid() < payableTotal()) || (canAllowPartialOrCredit() && creditDuePaise() > 0 && !selectedCustomer())"
+                class="inline-flex w-2/3 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+          <span x-show="busy" class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+          <span x-text="busy ? 'Processing...' : (canAllowPartialOrCredit() && creditDuePaise() > 0 ? 'Complete Sale (With Due ₹' + rs(creditDuePaise()) + ')' : 'Complete sale')"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sale Success Modal -->
+  <div x-show="receiptModal && lastSale" x-cloak
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0"
+       x-transition:enter-end="opacity-100"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+    <div @click.outside="closeReceipt()"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0 scale-95"
+         x-transition:enter-end="opacity-100 scale-100"
+         class="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+
+      <!-- Modal Header -->
+      <div class="flex items-start justify-between gap-4 border-b border-slate-100 bg-emerald-50/50 px-6 py-4">
+        <div class="flex items-center gap-3">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Sale Successful</h2>
+            <p class="text-xs text-slate-500">
+              <span x-text="lastSale?.created_at"></span>
+              <span class="mx-1">·</span>
+              <span x-text="lastSale?.customer ? lastSale.customer.name : 'Walk-in customer'"></span>
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="rounded-lg bg-white px-3 py-1 font-mono text-sm font-bold text-slate-900 ring-1 ring-slate-200"
+                x-text="lastSale?.invoice_no"></span>
+          <button type="button" @click="closeReceipt()" aria-label="Close"
+                  class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">✕</button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+        <!-- Prominent Financial & Change Strip -->
+        <div class="grid gap-3 sm:grid-cols-3">
+          <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <p class="text-xs font-medium text-slate-500">Total Amount</p>
+            <p class="mt-0.5 text-xl font-bold text-slate-900" x-text="'₹' + (lastSale?.total || '0.00')"></p>
+          </div>
+          <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <p class="text-xs font-medium text-slate-500">Amount Received (<span x-text="lastSale?.payment_method"></span>)</p>
+            <p class="mt-0.5 text-xl font-bold text-slate-900" x-text="'₹' + (lastSale?.amount_received || '0.00')"></p>
+          </div>
+          <div class="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3"
+               x-show="Number(lastSale?.due_amount || 0) <= 0">
+            <p class="text-xs font-semibold text-emerald-700">Change Returned</p>
+            <p class="mt-0.5 text-2xl font-bold text-emerald-700" x-text="'₹' + (lastSale?.change_returned || '0.00')"></p>
+          </div>
+          <div class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3"
+               x-show="Number(lastSale?.due_amount || 0) > 0">
+            <p class="text-xs font-semibold text-rose-700">Credit / Udhar Added</p>
+            <p class="mt-0.5 text-2xl font-bold text-rose-700" x-text="'₹' + (lastSale?.due_amount || '0.00')"></p>
+          </div>
+        </div>
+
+        <!-- Customer Loyalty & Credit Balance Banner -->
+        <template x-if="lastSale?.customer && (Number(lastSale?.due_amount || 0) > 0 || Number(lastSale?.loyalty_points_earned || 0) > 0 || Number(lastSale?.loyalty_points_redeemed || 0) > 0)">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="font-semibold text-slate-800" x-text="lastSale.customer.name"></span>
+              <span x-show="Number(lastSale?.loyalty_points_earned || 0) > 0" class="font-semibold text-emerald-700"
+                    x-text="'+' + lastSale.loyalty_points_earned + ' pts earned'"></span>
+              <span x-show="Number(lastSale?.loyalty_points_redeemed || 0) > 0" class="font-semibold text-indigo-700"
+                    x-text="'-' + lastSale.loyalty_points_redeemed + ' pts redeemed'"></span>
+              <span class="text-slate-600" x-text="'Points Balance: ' + lastSale.customer.loyalty_points + ' pts'"></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span x-show="Number(lastSale.customer.credit_balance || 0) > 0" class="font-bold text-rose-700"
+                    x-text="'Total Due: ₹' + lastSale.customer.credit_balance"></span>
+              <a :href="'/customers/' + lastSale.customer.id + '/statement/'"
+                 class="font-semibold text-brand-700 hover:underline">Statement →</a>
+            </div>
+          </div>
+        </template>
+
+        <!-- Low-stock alerts if any -->
+        <template x-for="w in (lastSale?.stock_warnings || [])" :key="w">
+          <div class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800" x-text="w"></div>
+        </template>
+
+        <!-- Sold Products Table -->
+        <div class="overflow-hidden rounded-xl border border-slate-200">
+          <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+            <thead class="bg-slate-50 font-semibold text-slate-600">
+              <tr>
+                <th class="px-3.5 py-2.5">Product</th>
+                <th class="px-3 py-2.5 text-right">Qty</th>
+                <th class="px-3 py-2.5 text-right">Unit Price</th>
+                <th class="px-3.5 py-2.5 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+              <template x-for="(item, idx) in (lastSale?.items || [])" :key="idx">
+                <tr>
+                  <td class="px-3.5 py-2.5">
+                    <p class="font-semibold text-slate-900" x-text="item.name"></p>
+                    <p class="text-[11px] text-slate-400"
+                       x-text="[item.sku, item.barcode].filter(Boolean).join(' · ')"></p>
+                  </td>
+                  <td class="px-3 py-2.5 text-right text-slate-700" x-text="item.qty"></td>
+                  <td class="px-3 py-2.5 text-right text-slate-700" x-text="'₹' + item.unit_price"></td>
+                  <td class="px-3 py-2.5 text-right font-semibold text-slate-900" x-text="'₹' + item.line_total"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Subtotal / Discount / GST -->
+        <div class="space-y-1 rounded-xl bg-slate-50 px-4 py-3 text-xs">
+          <div class="flex justify-between text-slate-600">
+            <span>Subtotal</span>
+            <span class="font-medium text-slate-900" x-text="'₹' + (lastSale?.subtotal || '0.00')"></span>
+          </div>
+          <div x-show="Number(lastSale?.discount || 0) > 0" class="flex justify-between text-emerald-700">
+            <span>Discount</span>
+            <span class="font-medium" x-text="'−₹' + (lastSale?.discount || '0.00')"></span>
+          </div>
+          <div x-show="Number(lastSale?.loyalty_discount || 0) > 0" class="flex justify-between text-indigo-700">
+            <span>Loyalty Points Discount (<span x-text="lastSale?.loyalty_points_redeemed || 0"></span> pts)</span>
+            <span class="font-medium" x-text="'−₹' + (lastSale?.loyalty_discount || '0.00')"></span>
+          </div>
+          <div class="flex justify-between text-slate-500">
+            <span>Tax / GST (included)</span>
+            <span x-text="'₹' + (lastSale?.tax || '0.00')"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-6 py-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" @click="printReceipt()"
+                  class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <i data-lucide="printer" class="h-4 w-4"></i>
+            <span>Print Receipt</span>
+          </button>
+          <a :href="lastSale?.detail_url || '#'"
+             class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <i data-lucide="external-link" class="h-4 w-4"></i>
+            <span>View Sale Details</span>
+          </a>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" @click="closeReceipt()"
+                  class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            Close
+          </button>
+          <button type="button" x-ref="newSaleBtn" @click="startNewSale()"
+                  class="rounded-xl bg-brand-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-700">
+            New Sale
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- POS Toast Notification -->
+  <div x-show="toast.msg" x-cloak
+       x-transition:enter="transition ease-out duration-150"
+       x-transition:enter-start="opacity-0 translate-y-2"
+       x-transition:enter-end="opacity-100 translate-y-0"
+       class="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-lg"
+       :class="toast.ok ? 'bg-slate-900' : 'bg-red-600'">
+    <span x-text="toast.msg"></span>
+    <button type="button" @click="toast.msg = ''" class="ml-1 opacity-75 hover:opacity-100">✕</button>
+  </div>
+
+  <!-- Custom POS Action Modals (replaces all native browser prompt/confirm/alert) -->
+  <div x-show="modal.open" x-cloak
+       x-transition:enter="transition ease-out duration-150"
+       x-transition:enter-start="opacity-0"
+       x-transition:enter-end="opacity-100"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
+    <div @click.outside="closeModal()"
+         x-transition:enter="transition ease-out duration-150"
+         x-transition:enter-start="opacity-0 scale-95"
+         x-transition:enter-end="opacity-100 scale-100"
+         class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+
+      <!-- Quantity Modal -->
+      <template x-if="modal.kind === 'qty'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Set Quantity</h3>
+              <p class="text-xs text-slate-500" x-text="activeItem()?.name + ' · Stock: ' + (activeItem()?.stock ?? 0)"></p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <template x-for="n in [1, 2, 3, 5, 10, 20]" :key="n">
+              <button type="button" @click="modal.value = n"
+                      :class="Number(modal.value) === n ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700'"
+                      class="rounded-lg border px-3 py-1.5 text-xs font-bold hover:bg-slate-50" x-text="n"></button>
+            </template>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" @click="modal.value = Math.max(1, (Number(modal.value) || 1) - 1)"
+                    class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-lg font-bold text-slate-700 hover:bg-slate-50">−</button>
+            <input x-ref="modalInput" type="number" min="1" step="any" x-model.number="modal.value"
+                   @keydown.enter.prevent="submitModal()"
+                   class="pos-input text-center text-lg font-bold">
+            <button type="button" @click="modal.value = (Number(modal.value) || 0) + 1"
+                    class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-lg font-bold text-slate-700 hover:bg-slate-50">+</button>
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button type="button" @click="closeModal()" class="w-1/3 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="button" @click="submitModal()" class="w-2/3 rounded-xl bg-brand-600 py-2.5 text-sm font-bold text-white hover:bg-brand-700">Apply Quantity</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- Price Modal -->
+      <template x-if="modal.kind === 'price'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Update Unit Price</h3>
+              <p class="text-xs text-slate-500" x-text="activeItem()?.name + ' · Base: ₹' + Number(activeItem()?.base || 0).toFixed(2)"></p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-600">Selling Price (₹)</label>
+            <input x-ref="modalInput" type="number" min="0" step="0.01" x-model.number="modal.value"
+                   @keydown.enter.prevent="submitModal()"
+                   class="pos-input text-lg font-bold">
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <button type="button" @click="modal.value = activeItem()?.base || 0"
+                    class="font-semibold text-brand-600 hover:underline">Reset to base price</button>
+            <span class="text-slate-500" x-text="'Line total: ₹' + (Math.max(0, Number(modal.value) || 0) * (activeItem()?.qty || 1)).toFixed(2)"></span>
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button type="button" @click="closeModal()" class="w-1/3 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="button" @click="submitModal()" class="w-2/3 rounded-xl bg-brand-600 py-2.5 text-sm font-bold text-white hover:bg-brand-700">Apply Price</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- Discount Modal -->
+      <template x-if="modal.kind === 'discount'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Bill Discount</h3>
+              <p class="text-xs text-slate-500" x-text="'Subtotal: ₹' + rs(subtotal())"></p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <template x-for="pct in [5, 10, 15, 20]" :key="pct">
+              <button type="button" @click="modal.value = Number(((subtotal() * pct / 100) / 100).toFixed(2))"
+                      class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                      x-text="pct + '% Off'"></button>
+            </template>
+            <button type="button" @click="modal.value = 0"
+                    class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Clear</button>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-600">Discount Amount (₹)</label>
+            <input x-ref="modalInput" type="number" min="0" step="0.01" x-model.number="modal.value"
+                   @keydown.enter.prevent="submitModal()"
+                   class="pos-input text-lg font-bold">
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button type="button" @click="closeModal()" class="w-1/3 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="button" @click="submitModal()" class="w-2/3 rounded-xl bg-brand-600 py-2.5 text-sm font-bold text-white hover:bg-brand-700">Apply Discount</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- Quick Pay (Card / Cheque) Confirmation Modal -->
+      <template x-if="modal.kind === 'quick_pay'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900" x-text="'Confirm ' + (modal.mode || '').toUpperCase() + ' Payment'"></h3>
+              <p class="text-xs text-slate-500">Complete full bill payment using <span class="uppercase font-semibold" x-text="modal.mode"></span></p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <div class="rounded-xl px-4 py-3 text-center border"
+               :class="modal.mode === 'credit' ? 'border-rose-200 bg-rose-50' : 'border-emerald-200 bg-emerald-50'">
+            <p class="text-xs font-semibold"
+               :class="modal.mode === 'credit' ? 'text-rose-700' : 'text-emerald-700'"
+               x-text="modal.mode === 'credit' ? ('Credit / Udhar for ' + (selectedCustomer()?.name || 'Customer')) : 'Amount to Receive'"></p>
+            <p class="mt-0.5 text-2xl font-bold"
+               :class="modal.mode === 'credit' ? 'text-rose-800' : 'text-emerald-800'"
+               x-text="'₹' + rs(payableTotal())"></p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" @click="closeModal()" class="w-1/3 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="button" @click="submitModal()" class="w-2/3 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">
+              Complete <span class="uppercase" x-text="modal.mode"></span> Sale
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <!-- Void Order Confirmation Modal -->
+      <template x-if="modal.kind === 'void'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-600">✕</span>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Void Current Order?</h3>
+                <p class="text-xs text-slate-500" x-text="items.length + ' item(s) · Total ₹' + rs(total())"></p>
+              </div>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <p class="text-xs text-slate-600">This will clear all items and discounts from the current bill.</p>
+          <div class="flex gap-2">
+            <button type="button" @click="closeModal()" class="w-1/2 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Keep Order</button>
+            <button type="button" @click="submitModal()" class="w-1/2 rounded-xl bg-red-600 py-2.5 text-sm font-bold text-white hover:bg-red-700">Void Order</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- New Sale Confirmation Modal (when cart has items) -->
+      <template x-if="modal.kind === 'new_sale'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Start New Sale?</h3>
+              <p class="text-xs text-slate-500" x-text="'Current bill has ' + items.length + ' item(s) (₹' + rs(total()) + ')'"></p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" @click="closeModal()" class="rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="button" @click="save(); closeModal()" class="flex-1 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-bold text-brand-700 hover:bg-brand-100">Save &amp; New</button>
+            <button type="button" @click="newSale(true); closeModal()" class="flex-1 rounded-xl bg-red-600 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-red-700">Discard &amp; New</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- Saved / Held Orders Modal -->
+      <template x-if="modal.kind === 'held'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Saved / Held Sales</h3>
+              <p class="text-xs text-slate-500" x-text="held.length ? held.length + ' saved order(s)' : 'No saved orders right now'"></p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <div x-show="items.length" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Current bill will be saved automatically before loading another sale.
+          </div>
+          <div class="max-h-64 space-y-2 overflow-y-auto">
+            <template x-for="(h, idx) in held" :key="h.key || idx">
+              <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs">
+                <div>
+                  <p class="font-bold text-slate-900" x-text="'Held Order #' + (idx + 1) + ' · ' + h.items.length + ' item(s)'"></p>
+                  <p class="text-slate-500" x-text="h.items.map(x => x.name + '×' + x.qty).join(', ')"></p>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <button type="button" @click="loadHeld(idx)" class="rounded-lg bg-brand-600 px-2.5 py-1.5 font-semibold text-white hover:bg-brand-700">Load</button>
+                  <button type="button" @click="deleteHeld(idx)" class="rounded-lg border border-slate-200 px-2 py-1.5 font-semibold text-red-600 hover:bg-red-50">✕</button>
+                </div>
+              </div>
+            </template>
+            <p x-show="!held.length" class="py-6 text-center text-xs text-slate-500">No held sales yet. Click "Save sale" to hold a bill.</p>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" @click="closeModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Close</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- Customer Picker Modal -->
+      <template x-if="modal.kind === 'customer'">
+        <div class="p-5 space-y-3">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Select Customer</h3>
+              <p class="text-xs text-slate-500">Assign customer to this bill</p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <input x-ref="modalInput" type="search" x-model="modal.query" placeholder="Search customer name..."
+                 class="pos-input">
+          <div class="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 text-xs">
+            <button type="button" @click="customer = ''; closeModal()"
+                    class="flex w-full items-center justify-between px-3.5 py-2.5 text-left font-semibold hover:bg-slate-50"
+                    :class="!customer && 'bg-brand-50 text-brand-700'">
+              <span>Walk-in customer</span>
+              <span x-show="!customer" class="text-[11px]">Selected</span>
+            </button>
+            <template x-for="c in filteredCustomers()" :key="c.id">
+              <button type="button" @click="customer = String(c.id); closeModal()"
+                      class="flex w-full items-center justify-between px-3.5 py-2.5 text-left font-semibold hover:bg-slate-50"
+                      :class="String(customer) === String(c.id) && 'bg-brand-50 text-brand-700'">
+                <span x-text="c.name"></span>
+                <span x-show="String(customer) === String(c.id)" class="text-[11px]">Selected</span>
+              </button>
+            </template>
+          </div>
+        </div>
+      </template>
+
+      <!-- Cash Drawer Info Modal -->
+      <template x-if="modal.kind === 'drawer'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <i data-lucide="archive" class="h-4 w-4"></i>
+              </span>
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Cash Drawer</h3>
+                <p class="text-xs text-slate-500">Printer-linked drawer trigger</p>
+              </div>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <p class="text-xs leading-relaxed text-slate-600">
+            The cash drawer opens automatically via your thermal receipt printer kick-out port. Ensure <strong>Open cash drawer on print</strong> is enabled in your OS printer driver preferences.
+          </p>
+          <div class="grid gap-2 pt-1 sm:grid-cols-2">
+            <a href="{% url 'cash_dashboard' %}"
+               class="flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+              Cash Shift &amp; In/Out
+            </a>
+            {% if active_shift %}
+              <a href="{% url 'cash_shift_close' active_shift.pk %}"
+                 class="flex items-center justify-center rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-700">
+                Close Shift (EOD)
+              </a>
+            {% else %}
+              <a href="{% url 'cash_shift_open' %}"
+                 class="flex items-center justify-center rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-700">
+                Start New Shift
+              </a>
+            {% endif %}
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" @click="closeModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Close</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- Refund Modal -->
+      <template x-if="modal.kind === 'refund'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Refund / Return</h3>
+              <p class="text-xs text-slate-500">Process voids or returns from Sales history</p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <p class="text-xs text-slate-600">Open Sales History to select the completed invoice you want to void or refund.</p>
+          <div class="flex gap-2">
+            <button type="button" @click="closeModal()" class="w-1/2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <a href="{% url 'sales' %}" class="flex w-1/2 items-center justify-center rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white hover:bg-rose-700">Open Sales</a>
+          </div>
+        </div>
+      </template>
+
+      <!-- Lock POS Confirmation Modal -->
+      <template x-if="modal.kind === 'lock'">
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Lock Terminal &amp; Sign Out?</h3>
+              <p class="text-xs text-slate-500" x-text="items.length ? 'Your active bill will be saved automatically before locking.' : 'Requires password login to resume.'"></p>
+            </div>
+            <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" @click="closeModal()" class="w-1/2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="button" @click="$refs.lock.requestSubmit()" class="w-1/2 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800">Lock POS</button>
+          </div>
+        </div>
+      </template>
+
+    </div>
+  </div>
+
+  <form x-ref="lock" method="post" action="{% url 'accounts:logout' %}" @submit="items.length && save()">{% csrf_token %}</form>
+</div>
+
+<!-- Printable Receipt (visible only when printing from POS) -->
+<div id="pos-print-receipt" class="hidden print:block mx-auto font-mono text-xs text-slate-900 {% if store_cfg.receipt_width == '58mm' %}max-w-[220px]{% elif store_cfg.receipt_width == 'A4' %}max-w-2xl font-sans text-sm{% else %}max-w-xs{% endif %}">
+  <div class="border-b border-dashed border-slate-400 pb-2 text-center">
+    <p class="text-sm font-bold" data-r="shop"></p>
+    <p data-r="shop-addr"></p>
+    <p data-r="shop-phone"></p>
+    <p data-r="shop-gst"></p>
+    <p class="italic" data-r="header"></p>
+    <p class="mt-1" data-r="meta"></p>
+    <p data-r="cashier"></p>
+    <p data-r="customer"></p>
+  </div>
+  <div data-r="items" class="divide-y divide-dashed divide-slate-300 border-b border-dashed border-slate-400 py-2"></div>
+  <div class="space-y-1 pt-2">
+    <div class="flex justify-between"><span>Subtotal</span><span data-r="subtotal"></span></div>
+    <div class="flex justify-between" data-r="discount-row"><span>Discount</span><span data-r="discount"></span></div>
+    <div class="flex justify-between" data-r="loyalty-row"><span>Loyalty Redeemed</span><span data-r="loyalty"></span></div>
+    <div class="flex justify-between" data-r="tax-row"><span>GST</span><span data-r="tax"></span></div>
+    <div class="flex justify-between border-t border-slate-400 pt-1 text-sm font-bold"><span>Total</span><span data-r="total"></span></div>
+    <div class="flex justify-between" data-r="payment-row"><span>Received (<span data-r="method"></span>)</span><span data-r="received"></span></div>
+    <div class="flex justify-between font-bold" data-r="due-row"><span>Credit / Due Added</span><span data-r="due"></span></div>
+    <div class="flex justify-between font-bold" data-r="change-row"><span>Change</span><span data-r="change"></span></div>
+  </div>
+  <div data-r="barcode" class="mt-3 flex justify-center"></div>
+  <p class="mt-2 text-center" data-r="footer"></p>
+  <p class="mt-2 text-center font-semibold" data-r="thankyou"></p>
+</div>
+
+<script>
+const HELD = "held-{{ request.shop.pk }}";
+const newKey = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g,
+  c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+
+const CUSTOMERS = [
+  {% for c in customers %}{id: {{ c.pk }}, name: "{{ c.name|escapejs }}", phone: "{{ c.phone|escapejs }}", credit_balance: {{ c.credit_balance }}, credit_limit: {{ c.credit_limit|default_if_none:"null" }}, loyalty_points: {{ c.loyalty_points }}},{% endfor %}
+];
+const ENABLED_MODES = {{ enabled_modes_json|safe }};
+const GRID_PRODUCTS = {{ grid_products_json|safe }};
+
+function pos() {
+  return {
+    q: "", results: [], items: [], sel: 0, customer: "", discount: 0, redeemPoints: 0, more: false,
+    LOYALTY_ENABLED: {{ store_cfg.enable_loyalty_points|yesno:"true,false" }},
+    LOYALTY_POINT_VALUE: Number("{{ store_cfg.loyalty_point_value|default:'1.00' }}") || 1,
+    CREDIT_ENABLED: {{ store_cfg.enable_customer_credit|yesno:"true,false" }},
+    PARTIAL_ENABLED: {{ store_cfg.allow_partial_payments|yesno:"true,false" }},
+    mobileTab: "cart",
+    posLayout: "{{ store_cfg.default_pos_layout|default:'keypad' }}",
+    gridCat: "",
+    gridProducts: GRID_PRODUCTS,
+    enabledModes: ENABLED_MODES,
+    paying: false, receiptModal: false, lastSale: null,
+    split: {}, error: "", busy: false, key: newKey(),
+    held: JSON.parse(localStorage.getItem(HELD) || "[]"),
+    toast: { ok: true, msg: "" },
+    modal: { open: false, kind: "", value: 0, mode: "", query: "" },
+
+    filteredGridProducts() {
+      const q = this.q.trim().toLowerCase();
+      return this.gridProducts.filter(p => {
+        if (this.gridCat && p.category !== this.gridCat) return false;
+        if (q && !(p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))) return false;
+        return true;
+      });
+    },
+
+    async find() {
+      const r = await fetch("{% url 'pos_lookup' %}?q=" + encodeURIComponent(this.q));
+      this.results = (await r.json()).products;
+    },
+    async scan() {
+      if (!this.q.trim()) return;
+      await this.find();
+      if (this.results.length) this.add(this.results[0]);
+    },
+    add(p) {
+      let n = this.items.findIndex(i => i.id === p.id);
+      if (n < 0) n = this.items.push({...p, base: p.price, qty: 1}) - 1;
+      else this.items[n].qty++;
+      this.sel = n; this.q = ""; this.results = [];
+    },
+    paise(v) { return Math.round((Number(v) || 0) * 100); },
+    rs(v) { return (v / 100).toFixed(2); },
+    line(i) { return Math.round(this.paise(i.price) * this.paise(i.qty) / 100); },
+    subtotal() { return this.items.reduce((s, i) => s + this.line(i), 0); },
+    gst() {
+      const gstOn = {{ store_cfg.gst_enabled|yesno:"true,false" }};
+      if (!gstOn || !this.subtotal()) return 0;
+      const excl = "{{ store_cfg.tax_calc_mode }}" === "exclusive";
+      const prodTax = {{ store_cfg.product_level_tax|yesno:"true,false" }};
+      const defRate = Number("{{ store_cfg.default_gst_rate }}");
+      const rawTax = this.items.reduce((s, i) => {
+        const r = prodTax ? i.gst : defRate;
+        return s + (excl ? (this.line(i) * r / 100) : (this.line(i) * r / (100 + r)));
+      }, 0);
+      const afterDisc = Math.max(0, this.subtotal() - this.paise(this.discount));
+      return Math.round(rawTax * afterDisc / this.subtotal());
+    },
+    total() {
+      const afterDisc = Math.max(0, this.subtotal() - this.paise(this.discount));
+      return "{{ store_cfg.tax_calc_mode }}" === "exclusive" ? afterDisc + this.gst() : afterDisc;
+    },
+    notify(msg, ok = true) {
+      this.toast = { ok, msg };
+      setTimeout(() => { if (this.toast.msg === msg) this.toast.msg = ""; }, 3000);
+    },
+    activeItem() {
+      return this.items[this.sel] || null;
+    },
+    filteredCustomers() {
+      const q = (this.modal.query || "").trim().toLowerCase();
+      return q ? CUSTOMERS.filter(c => c.name.toLowerCase().includes(q) || (c.phone || "").toLowerCase().includes(q)) : CUSTOMERS;
+    },
+    selectedCustomer() {
+      return CUSTOMERS.find(c => String(c.id) === String(this.customer)) || null;
+    },
+    maxRedeemablePoints() {
+      const c = this.selectedCustomer();
+      if (!c || !this.LOYALTY_ENABLED || c.loyalty_points <= 0 || this.LOYALTY_POINT_VALUE <= 0) return 0;
+      const byTotal = Math.floor(this.total() / (this.LOYALTY_POINT_VALUE * 100));
+      return Math.max(0, Math.min(c.loyalty_points, byTotal));
+    },
+    effectiveRedeemPoints() {
+      const req = Math.max(0, Math.floor(Number(this.redeemPoints) || 0));
+      return Math.min(req, this.maxRedeemablePoints());
+    },
+    loyaltyDiscountPaise() {
+      if (!this.LOYALTY_ENABLED || !this.selectedCustomer()) return 0;
+      return Math.min(this.total(), Math.round(this.effectiveRedeemPoints() * this.LOYALTY_POINT_VALUE * 100));
+    },
+    payableTotal() {
+      return Math.max(0, this.total() - this.loyaltyDiscountPaise());
+    },
+    openActionModal(kind, extra = {}) {
+      this.modal = { open: true, kind, value: 0, mode: "", query: "", ...extra };
+      this.$nextTick(() => {
+        if (this.$refs.modalInput) {
+          this.$refs.modalInput.focus();
+          if (typeof this.$refs.modalInput.select === "function") this.$refs.modalInput.select();
+        }
+      });
+    },
+    closeModal() {
+      this.modal.open = false;
+    },
+    submitModal() {
+      const k = this.modal.kind;
+      if (k === "qty") {
+        const i = this.activeItem();
+        const v = Number(this.modal.value);
+        if (i && v > 0) i.qty = v;
+        this.closeModal();
+      } else if (k === "price") {
+        const i = this.activeItem();
+        const v = Number(this.modal.value);
+        if (i && !Number.isNaN(v) && v >= 0) i.price = v;
+        this.closeModal();
+      } else if (k === "discount") {
+        const v = Number(this.modal.value);
+        if (!Number.isNaN(v) && v >= 0) this.discount = v;
+        this.closeModal();
+      } else if (k === "void") {
+        this.newSale();
+        this.closeModal();
+        this.notify("Current order cleared.", true);
+      } else if (k === "quick_pay") {
+        const mode = this.modal.mode;
+        this.closeModal();
+        if (this.items.length && mode) {
+          this.complete([{mode, amount: this.rs(this.payableTotal())}]);
+        }
+      }
+    },
+    quantity() {
+      const i = this.activeItem();
+      if (!i) return this.notify("Add or select an item first.", false);
+      this.openActionModal("qty", { value: i.qty });
+    },
+    price() {
+      const i = this.activeItem();
+      if (!i) return this.notify("Add or select an item first.", false);
+      this.openActionModal("price", { value: i.price });
+    },
+    askDiscount() {
+      if (!this.items.length) return this.notify("Add items to apply a discount.", false);
+      this.openActionModal("discount", { value: this.discount });
+    },
+    newSale(force = false) {
+      if (!force && this.items.length && !this.paying && !this.receiptModal) {
+        return this.openActionModal("new_sale");
+      }
+      this.items = []; this.sel = 0; this.customer = ""; this.discount = 0; this.redeemPoints = 0;
+      this.split = {}; this.paying = false; this.error = ""; this.key = newKey();
+      this.$nextTick(() => this.$refs.search?.focus());
+    },
+    voidOrder() {
+      if (!this.items.length) return this.notify("Cart is already empty.", false);
+      this.openActionModal("void");
+    },
+    store() { localStorage.setItem(HELD, JSON.stringify(this.held)); },
+    save() {
+      if (!this.items.length) return this.notify("Add items before saving the sale.", false);
+      this.held.push({items: this.items, customer: this.customer, discount: this.discount, key: this.key});
+      this.store();
+      this.newSale(true);
+      this.notify("Sale saved to Held Orders.", true);
+    },
+    resume() {
+      this.more = false;
+      this.openActionModal("held");
+    },
+    loadHeld(idx) {
+      if (this.items.length) {
+        this.held.push({items: this.items, customer: this.customer, discount: this.discount, key: this.key});
+      }
+      const [s] = this.held.splice(idx, 1);
+      if (s) Object.assign(this, s);
+      this.store();
+      this.closeModal();
+      this.notify("Loaded saved order.", true);
+    },
+    deleteHeld(idx) {
+      this.held.splice(idx, 1);
+      this.store();
+    },
+    drawer() { this.openActionModal("drawer"); },
+    openCustomerPicker() { this.openActionModal("customer"); },
+    openRefundModal() { this.openActionModal("refund"); },
+    openLockModal() { this.openActionModal("lock"); },
+    paid() {
+      return this.enabledModes.reduce((s, m) => s + this.paise(this.split[m.key]), 0);
+    },
+    nonCreditPaid() {
+      return this.enabledModes.filter(m => m.key !== "credit").reduce((s, m) => s + this.paise(this.split[m.key]), 0);
+    },
+    canAllowPartialOrCredit() {
+      return this.CREDIT_ENABLED || this.PARTIAL_ENABLED || this.enabledModes.some(m => m.key === "credit");
+    },
+    creditDuePaise() {
+      return Math.max(0, this.payableTotal() - this.nonCreditPaid());
+    },
+    putRemainingOnDue() {
+      const rem = Math.max(0, this.payableTotal() - this.nonCreditPaid());
+      this.split = { ...this.split, credit: Number(this.rs(rem)) };
+    },
+    putFullOnDue() {
+      this.split = { credit: Number(this.rs(this.payableTotal())) };
+    },
+    changeDue() { return Math.max(0, this.nonCreditPaid() - this.payableTotal()); },
+    balanceDue() { return Math.max(0, this.payableTotal() - this.nonCreditPaid()); },
+    openPay(mode = null) {
+      if (!this.items.length) return this.notify("Add at least one item before payment.", false);
+      this.error = "";
+      if (mode === "cash" && !this.paid()) this.split = {cash: ""};
+      this.paying = true;
+      this.$nextTick(() => (document.querySelector('[data-pay-mode="cash"]') || document.querySelector('[data-pay-mode]'))?.focus());
+    },
+    quick(mode) {
+      if (!this.items.length) return this.notify("Add at least one item before payment.", false);
+      if (mode === "credit" && !this.customer) {
+        this.notify("Please select a customer before billing on Credit / Due.", false);
+        return this.openCustomerPicker();
+      }
+      this.openActionModal("quick_pay", { mode });
+    },
+    paySplit() {
+      if (!this.items.length || this.busy) return;
+      const duePaise = this.creditDuePaise();
+      if (duePaise > 0) {
+        if (!this.canAllowPartialOrCredit()) {
+          this.error = "Payment is short by ₹" + this.rs(duePaise) + ".";
+          return;
+        }
+        if (!this.customer) {
+          this.error = "Select a customer to leave ₹" + this.rs(duePaise) + " on Credit / Due.";
+          return;
+        }
+      }
+      const change = this.changeDue();
+      const cashPaise = this.paise(this.split.cash);
+      if (change > cashPaise) {
+        this.error = "Only cash payments can exceed the bill total for change return.";
+        return;
+      }
+      const payments = [];
+      for (const pm of this.enabledModes) {
+        if (pm.key === "credit") continue;
+        const raw = this.paise(this.split[pm.key]);
+        if (raw > 0) payments.push({mode: pm.key, amount: this.rs(raw)});
+      }
+      if (this.canAllowPartialOrCredit() && duePaise > 0) {
+        if (this.CREDIT_ENABLED || this.enabledModes.some(m => m.key === "credit")) {
+          payments.push({mode: "credit", amount: this.rs(duePaise)});
+        }
+      } else if (!payments.length && this.paise(this.split.credit) > 0) {
+        payments.push({mode: "credit", amount: this.rs(this.paise(this.split.credit))});
+      }
+      if (!payments.length && this.payableTotal() === 0) {
+        const fallbackMode = this.enabledModes[0]?.key || "cash";
+        payments.push({mode: fallbackMode, amount: "0.00"});
+      }
+      this.complete(payments);
+    },
+    async complete(payments) {
+      if (this.busy || !this.items.length) return;
+      this.busy = true; this.error = "";
+      try {
+        const r = await fetch("{% url 'checkout' %}", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}"},
+          body: JSON.stringify({
+            key: this.key,
+            customer: this.customer || null,
+            discount: this.discount,
+            redeem_points: this.effectiveRedeemPoints(),
+            payments,
+            items: this.items.map(i => ({product: i.id, qty: i.qty, price: i.price !== i.base ? i.price : null}))
+          })
+        });
+        let data = {};
+        try { data = await r.json(); } catch { throw new Error("Unexpected server response (" + r.status + ")."); }
+        if (!r.ok) throw new Error(data.error || "Unable to complete sale.");
+        if (data.customer) {
+          const cust = CUSTOMERS.find(c => c.id === data.customer.id);
+          if (cust) {
+            cust.credit_balance = Number(data.customer.credit_balance || 0);
+            cust.loyalty_points = Number(data.customer.loyalty_points || 0);
+          }
+        }
+        this.lastSale = data;
+        this.newSale(true);
+        this.receiptModal = true;
+        this.$nextTick(() => {
+          this.$refs.newSaleBtn?.focus();
+          if ({{ store_cfg.auto_print_receipt|yesno:"true,false" }}) this.printReceipt();
+        });
+      } catch (e) {
+        this.error = e.name === "TypeError" ? "Network error. Please check your connection and try again." : e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+    closeReceipt() {
+      this.receiptModal = false;
+    },
+    startNewSale() {
+      this.receiptModal = false;
+      this.newSale(true);
+      this.q = "";
+      this.results = [];
+      this.$nextTick(() => this.$refs.search?.focus());
+    },
+    printReceipt() {
+      const s = this.lastSale;
+      if (!s) return;
+      const rc = s.receipt_cfg || {};
+      const root = document.getElementById("pos-print-receipt");
+      const set = (k, v) => { const el = root.querySelector(`[data-r="${k}"]`); if (el) el.textContent = v; };
+      set("shop", rc.show_name !== false ? (s.shop?.name || "") : "");
+      set("shop-addr", rc.show_address ? (s.shop?.address || "") : "");
+      set("shop-phone", rc.show_phone && s.shop?.phone ? "Ph: " + s.shop.phone : "");
+      set("shop-gst", rc.show_gstin && s.shop?.gst_no ? "GSTIN: " + s.shop.gst_no : "");
+      set("header", rc.header || "");
+      set("meta", s.invoice_no + " · " + s.created_at);
+      set("cashier", rc.show_cashier && s.cashier ? "Cashier: " + s.cashier : "");
+      set("customer", rc.show_customer && s.customer ? "Customer: " + s.customer.name : "");
+      const itemsEl = root.querySelector('[data-r="items"]');
+      itemsEl.replaceChildren();
+      for (const it of s.items) {
+        const row = document.createElement("div");
+        row.className = "flex justify-between py-1";
+        const left = document.createElement("span");
+        const skuPart = rc.show_sku && it.sku ? ` [${it.sku}]` : "";
+        left.textContent = `${it.name}${skuPart} (${it.qty}×${it.unit_price})`;
+        const right = document.createElement("span");
+        right.textContent = "₹" + it.line_total;
+        row.append(left, right);
+        itemsEl.appendChild(row);
+      }
+      set("subtotal", "₹" + s.subtotal);
+      const discRow = root.querySelector('[data-r="discount-row"]');
+      discRow.style.display = rc.show_discount !== false && Number(s.discount) > 0 ? "flex" : "none";
+      set("discount", "-₹" + s.discount);
+      const loyRow = root.querySelector('[data-r="loyalty-row"]');
+      if (loyRow) {
+        loyRow.style.display = Number(s.loyalty_discount || 0) > 0 ? "flex" : "none";
+        set("loyalty", "-₹" + (s.loyalty_discount || "0.00"));
+      }
+      const taxRow = root.querySelector('[data-r="tax-row"]');
+      taxRow.style.display = rc.show_tax !== false ? "flex" : "none";
+      set("tax", "₹" + s.tax);
+      set("total", "₹" + s.total);
+      const payRow = root.querySelector('[data-r="payment-row"]');
+      payRow.style.display = rc.show_payment !== false ? "flex" : "none";
+      set("method", s.payment_method);
+      set("received", "₹" + s.amount_received);
+      const dueRow = root.querySelector('[data-r="due-row"]');
+      if (dueRow) {
+        dueRow.style.display = Number(s.due_amount || 0) > 0 ? "flex" : "none";
+        set("due", "₹" + (s.due_amount || "0.00"));
+      }
+      const chgRow = root.querySelector('[data-r="change-row"]');
+      chgRow.style.display = rc.show_change !== false && Number(s.change_returned) > 0 ? "flex" : "none";
+      set("change", "₹" + s.change_returned);
+      const bcEl = root.querySelector('[data-r="barcode"]');
+      if (bcEl) bcEl.innerHTML = s.barcode_svg || "";
+      set("footer", rc.footer || "");
+      set("thankyou", rc.thank_you || "Thank you!");
+      window.print();
+    },
+    keys(e) {
+      const actions = {
+        F2: () => !this.receiptModal && !this.modal.open && this.$refs.search.focus(),
+        F4: () => !this.receiptModal && !this.modal.open && this.openCustomerPicker(),
+        F9: () => !this.receiptModal && !this.modal.open && (this.paying ? (this.paying = false) : this.openPay()),
+        Escape: () => { if (this.modal.open) this.closeModal(); else if (this.paying && !this.busy) this.paying = false; else if (this.receiptModal) this.closeReceipt(); },
+      };
+      if (actions[e.key]) { e.preventDefault(); actions[e.key](); }
+    }
+  };
+}
+</script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Stock Transfers · AH POS{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Inter-Branch Stock Transfers</h1>
+      <p class="mt-0.5 text-xs text-slate-500">
+        Active branch: <strong class="text-slate-700">{{ active_store.name }}</strong>
+        · Request, dispatch, and receive inventory cleanly across branches.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'products' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        Products &amp; Stock
+      </a>
+      <a href="{% url 'transfer_create' %}" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
+        + New Transfer
+      </a>
+    </div>
+  </div>
+
+  {% if store_count < 2 %}
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-sm text-amber-900">
+      <div>
+        <p class="font-semibold">Only 1 active branch configured right now.</p>
+        <p class="text-xs text-amber-800">Add a second store branch in Store Settings to move stock between locations.</p>
+      </div>
+      {% if user_perms.settings %}
+        <a href="{% url 'store_settings' %}" class="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700">
+          Manage Branches
+        </a>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <!-- Status Summary Strip -->
+  <div class="grid gap-4 sm:grid-cols-3">
+    <a href="?status=requested&direction={{ direction }}"
+       class="rounded-2xl border p-4 transition {% if status_filter == 'requested' %}border-amber-400 bg-amber-50/70{% else %}border-slate-200 bg-white hover:border-slate-300{% endif %}">
+      <p class="text-xs font-medium text-slate-500">Pending Dispatch</p>
+      <p class="mt-1 text-2xl font-bold text-amber-700">{{ counts.requested }}</p>
+    </a>
+    <a href="?status=in_transit&direction={{ direction }}"
+       class="rounded-2xl border p-4 transition {% if status_filter == 'in_transit' %}border-indigo-400 bg-indigo-50/70{% else %}border-slate-200 bg-white hover:border-slate-300{% endif %}">
+      <p class="text-xs font-medium text-slate-500">In Transit</p>
+      <p class="mt-1 text-2xl font-bold text-indigo-700">{{ counts.in_transit }}</p>
+    </a>
+    <a href="?status=received&direction={{ direction }}"
+       class="rounded-2xl border p-4 transition {% if status_filter == 'received' %}border-emerald-400 bg-emerald-50/70{% else %}border-slate-200 bg-white hover:border-slate-300{% endif %}">
+      <p class="text-xs font-medium text-slate-500">Received</p>
+      <p class="mt-1 text-2xl font-bold text-emerald-700">{{ counts.received }}</p>
+    </a>
+  </div>
+
+  <!-- Direction + Status Filters -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+      <a href="?direction=all{% if status_filter %}&status={{ status_filter }}{% endif %}"
+         class="rounded-xl px-3.5 py-2 {% if direction == 'all' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:bg-slate-50{% endif %}">
+        All Branches
+      </a>
+      <a href="?direction=out{% if status_filter %}&status={{ status_filter }}{% endif %}"
+         class="rounded-xl px-3.5 py-2 {% if direction == 'out' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:bg-slate-50{% endif %}">
+        Outgoing from {{ active_store.name }}
+      </a>
+      <a href="?direction=in{% if status_filter %}&status={{ status_filter }}{% endif %}"
+         class="rounded-xl px-3.5 py-2 {% if direction == 'in' %}bg-slate-900 text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:bg-slate-50{% endif %}">
+        Incoming to {{ active_store.name }}
+      </a>
+    </div>
+    {% if status_filter or direction != 'all' %}
+      <a href="{% url 'transfer_list' %}" class="text-xs font-semibold text-brand-600 hover:underline">Reset filters</a>
+    {% endif %}
+  </div>
+
+  <!-- Transfers Table -->
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-5 py-3.5">Transfer #</th>
+            <th class="px-5 py-3.5">Date</th>
+            <th class="px-5 py-3.5">From Branch</th>
+            <th class="px-5 py-3.5">To Branch</th>
+            <th class="px-5 py-3.5 text-right">Items</th>
+            <th class="px-5 py-3.5">Status</th>
+            <th class="px-5 py-3.5 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for t in transfers %}
+            <tr class="hover:bg-slate-50/70">
+              <td class="px-5 py-3.5 font-mono text-xs font-bold text-brand-600">
+                <a href="{% url 'transfer_detail' t.pk %}" class="hover:underline">{{ t.transfer_no }}</a>
+              </td>
+              <td class="px-5 py-3.5 text-xs text-slate-500">{{ t.created_at|date:"d M Y, h:i A" }}</td>
+              <td class="px-5 py-3.5 font-medium text-slate-800">{{ t.from_store.name }}</td>
+              <td class="px-5 py-3.5 font-medium text-slate-800">{{ t.to_store.name }}</td>
+              <td class="px-5 py-3.5 text-right text-slate-700">{{ t.item_count }}</td>
+              <td class="px-5 py-3.5">
+                {% if t.status == 'requested' %}
+                  <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Requested</span>
+                {% elif t.status == 'in_transit' %}
+                  <span class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">In Transit</span>
+                {% elif t.status == 'received' %}
+                  <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Received</span>
+                {% else %}
+                  <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">Cancelled</span>
+                {% endif %}
+              </td>
+              <td class="px-5 py-3.5 text-right">
+                <a href="{% url 'transfer_detail' t.pk %}" class="text-xs font-semibold text-brand-600 hover:underline">
+                  View →
+                </a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="7" class="px-5 py-8 text-center text-sm text-slate-500">
+                No inter-branch stock transfers recorded yet.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

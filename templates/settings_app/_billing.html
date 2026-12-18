@@ -1,0 +1,122 @@
+<div class="space-y-6">
+  <!-- Current Subscription Summary -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-6">
+    <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Current Plan</p>
+        <h2 class="mt-1 text-2xl font-bold text-slate-900" x-text="subPlan"></h2>
+        <p class="mt-1 text-xs text-slate-500">
+          Cycle: <span class="font-semibold capitalize" x-text="billingCycle"></span> ·
+          Renewal: <span class="font-semibold" x-text="subRenews"></span>
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="rounded-full px-3 py-1 text-xs font-semibold"
+              :class="subStatus === 'Canceled' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'"
+              x-text="subStatus"></span>
+        {% if is_owner and subscription.status != 'canceled' %}
+          <button type="button" @click="cancelSubscription()"
+                  class="rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">
+            Cancel plan
+          </button>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <div class="rounded-xl bg-slate-50 p-4 text-xs">
+        <p class="text-slate-500">Active Staff Users</p>
+        <p class="mt-1 text-lg font-bold text-slate-900">{{ user_count }} / {{ subscription.plan.max_users }}</p>
+      </div>
+      <div class="rounded-xl bg-slate-50 p-4 text-xs">
+        <p class="text-slate-500">Catalog Products</p>
+        <p class="mt-1 text-lg font-bold text-slate-900">{{ product_count }} / {{ subscription.plan.max_products }}</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Available Plans -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="text-lg font-bold text-slate-900">Available Plans</h3>
+        <p class="text-xs text-slate-500">Plan limits are enforced across your store backend. Only the store owner can change plans.</p>
+      </div>
+      <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
+        <button type="button" @click="billingCycle = 'monthly'"
+                :class="billingCycle === 'monthly' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'"
+                class="rounded-lg px-3 py-1.5">Monthly</button>
+        <button type="button" @click="billingCycle = 'yearly'"
+                :class="billingCycle === 'yearly' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'"
+                class="rounded-lg px-3 py-1.5">Yearly</button>
+      </div>
+    </div>
+
+    <div class="mt-5 grid gap-4 md:grid-cols-3">
+      {% for plan in plans %}
+        <div class="flex flex-col rounded-2xl border p-5 {% if plan.pk == subscription.plan_id and subscription.status != 'canceled' %}border-brand-500 ring-2 ring-brand-500/20{% else %}border-slate-200{% endif %}">
+          <h4 class="text-base font-bold text-slate-900">{{ plan.name }}</h4>
+          <p class="mt-2 text-2xl font-bold text-slate-900">
+            <span x-show="billingCycle === 'monthly'">₹{{ plan.monthly_price }}<span class="text-xs font-normal text-slate-500">/mo</span></span>
+            <span x-show="billingCycle === 'yearly'" x-cloak>₹{{ plan.yearly_price }}<span class="text-xs font-normal text-slate-500">/yr</span></span>
+          </p>
+          <ul class="mt-4 flex-1 space-y-1.5 text-xs text-slate-600">
+            {% for feat in plan.features %}
+              <li class="flex items-center gap-1.5">
+                <i data-lucide="check" class="h-3.5 w-3.5 text-emerald-600"></i>
+                <span>{{ feat }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+          {% if is_owner %}
+            <button type="button" @click="switchPlan('{{ plan.code }}')"
+                    class="mt-5 w-full rounded-xl py-2 text-xs font-semibold transition {% if plan.pk == subscription.plan_id and subscription.status != 'canceled' %}bg-slate-100 text-slate-700 hover:bg-slate-200{% else %}bg-brand-600 text-white hover:bg-brand-700{% endif %}">
+              {% if plan.pk == subscription.plan_id and subscription.status != 'canceled' %}
+                Renew / Switch Cycle
+              {% elif plan.monthly_price > subscription.plan.monthly_price %}
+                Upgrade to {{ plan.name }}
+              {% else %}
+                Select {{ plan.name }}
+              {% endif %}
+            </button>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Billing History & Invoices -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-6">
+    <h3 class="text-lg font-bold text-slate-900">Billing &amp; Invoice History</h3>
+    <div class="mt-4 overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold uppercase text-slate-500">
+          <tr>
+            <th class="px-4 py-2.5">Invoice #</th>
+            <th class="px-4 py-2.5">Date</th>
+            <th class="px-4 py-2.5">Plan</th>
+            <th class="px-4 py-2.5">Amount</th>
+            <th class="px-4 py-2.5">Status</th>
+            <th class="px-4 py-2.5 text-right">Invoice</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for inv in invoices %}
+            <tr>
+              <td class="px-4 py-2.5 font-mono font-semibold text-slate-900">{{ inv.invoice_no }}</td>
+              <td class="px-4 py-2.5 text-slate-600">{{ inv.issued_at|date:"d M Y" }}</td>
+              <td class="px-4 py-2.5 text-slate-700">{{ inv.plan_name }} ({{ inv.billing_cycle }})</td>
+              <td class="px-4 py-2.5 font-semibold text-slate-900">₹{{ inv.amount }}</td>
+              <td class="px-4 py-2.5"><span class="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">{{ inv.status }}</span></td>
+              <td class="px-4 py-2.5 text-right">
+                <a href="{% url 'settings_invoice' inv.pk %}" class="font-semibold text-brand-600 hover:underline">Download / Print</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="px-4 py-4 text-center text-slate-500">No subscription invoices yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

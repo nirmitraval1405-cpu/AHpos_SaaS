@@ -1,0 +1,144 @@
+{% if view_mode == 'grid' %}
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    {% for p in products %}
+      <div class="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-brand-400">
+        <div class="flex items-start justify-between gap-2">
+          {% if can_manage %}
+            <input type="checkbox" name="product_ids" value="{{ p.pk }}" x-model="selectedIds"
+                   class="h-4 w-4 rounded border-slate-300 text-brand-600">
+          {% endif %}
+          {% if p.stock <= 0 %}
+            <span class="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Out of stock</span>
+          {% elif p.stock <= p.reorder_level %}
+            <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Low: {{ p.stock|floatformat:"-2" }}</span>
+          {% else %}
+            <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Stock: {{ p.stock|floatformat:"-2" }}</span>
+          {% endif %}
+        </div>
+
+        <div class="my-3 flex h-28 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
+          {% if p.image %}
+            <img src="{{ p.image.url }}" alt="{{ p.name }}" class="h-full w-full object-cover">
+          {% else %}
+            <span class="text-sm font-bold text-slate-400">{{ p.name|slice:":2"|upper }}</span>
+          {% endif %}
+        </div>
+
+        <p class="truncate font-semibold text-slate-900">{{ p.name }}</p>
+        <p class="truncate text-xs text-slate-500">
+          {{ p.sku }}{% if p.category %} · {{ p.category.name }}{% endif %}{% if p.brand %} · {{ p.brand }}{% endif %}
+        </p>
+
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-base font-bold text-slate-900">₹{{ p.sell_price }}</span>
+          {% if p.mrp %}<span class="text-xs text-slate-400 line-through">₹{{ p.mrp }}</span>{% endif %}
+        </div>
+
+        <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-brand-600">
+          {% if p.barcode %}
+            <a href="{% url 'barcode_labels' %}?product={{ p.pk }}" class="hover:underline">Barcode</a>
+          {% elif can_manage %}
+            <a href="{% url 'barcode_labels' %}?product={{ p.pk }}" class="hover:underline">Add Barcode</a>
+          {% else %}
+            <span class="text-slate-400">—</span>
+          {% endif %}
+          {% if can_manage %}
+            <div class="flex gap-3">
+              <a href="{% url 'product_edit' p.pk %}" class="hover:underline">Edit</a>
+              <a href="{% url 'stock_adjust' p.pk %}" class="hover:underline">Stock</a>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% empty %}
+      <div class="col-span-full rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center text-sm text-slate-500">
+        No products found. Add one to get started.
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr>
+            {% if can_manage %}
+              <th class="w-10 px-4 py-3.5">
+                <input type="checkbox" @change="toggleAll($event.target.checked)"
+                       class="h-4 w-4 rounded border-slate-300 text-brand-600">
+              </th>
+            {% endif %}
+            <th class="px-5 py-3.5">Product</th>
+            <th class="px-5 py-3.5">Barcode</th>
+            <th class="px-5 py-3.5">Price</th>
+            <th class="px-5 py-3.5">Stock</th>
+            <th class="px-5 py-3.5 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for p in products %}
+          <tr class="hover:bg-slate-50/70">
+            {% if can_manage %}
+              <td class="px-4 py-3.5">
+                <input type="checkbox" name="product_ids" value="{{ p.pk }}" x-model="selectedIds"
+                       class="h-4 w-4 rounded border-slate-300 text-brand-600">
+              </td>
+            {% endif %}
+            <td class="px-5 py-3.5">
+              <p class="font-semibold text-slate-900">{{ p.name }}</p>
+              <p class="text-xs text-slate-500">{{ p.sku }} · {{ p.category|default:"No category" }}{% if p.brand %} · {{ p.brand }}{% endif %}</p>
+            </td>
+            <td class="px-5 py-3.5 font-mono text-xs text-slate-700">
+              {% if p.barcode %}
+                <a href="{% url 'barcode_labels' %}?product={{ p.pk }}" class="hover:text-brand-600 hover:underline">{{ p.barcode }}</a>
+              {% elif request.user.role != "cashier" %}
+                <button type="submit"
+                        formaction="{% url 'product_barcode' p.pk %}?next=products"
+                        formmethod="post"
+                        class="rounded-lg border border-slate-200 px-2.5 py-1 font-sans text-xs font-medium text-brand-600 hover:bg-slate-100">
+                  Generate
+                </button>
+              {% else %}
+                <span class="text-slate-400">—</span>
+              {% endif %}
+            </td>
+            <td class="px-5 py-3.5 font-semibold text-slate-900">
+              ₹{{ p.sell_price }}
+              {% if p.mrp %}<span class="ml-1 text-xs font-normal text-slate-400 line-through">₹{{ p.mrp }}</span>{% endif %}
+            </td>
+            <td class="px-5 py-3.5">
+              <div class="flex items-center gap-2">
+                <span class="font-medium text-slate-700">{{ p.stock|floatformat:"-2" }}</span>
+                {% if p.stock <= 0 %}
+                  <span class="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Out of stock</span>
+                {% elif p.stock <= p.reorder_level %}
+                  <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Low stock</span>
+                {% else %}
+                  <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">In stock</span>
+                {% endif %}
+              </div>
+            </td>
+            <td class="px-5 py-3.5 text-right">
+              <div class="inline-flex items-center gap-3 text-xs font-semibold text-brand-600">
+                {% if p.barcode %}
+                  <a href="{% url 'barcode_labels' %}?product={{ p.pk }}" class="hover:underline">Barcode</a>
+                {% endif %}
+                {% if request.user.role != "cashier" %}
+                  <a href="{% url 'product_edit' p.pk %}" class="hover:underline">Edit</a>
+                  <a href="{% url 'stock_adjust' p.pk %}" class="hover:underline">Adjust stock</a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="px-5 py-8 text-center text-sm text-slate-500">
+              No products found. Add one to get started.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}

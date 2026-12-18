@@ -1,0 +1,92 @@
+{% extends "platform_admin/base_platform.html" %}
+{% block title %}Support Access & Impersonation · Platform Console{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Support Access &amp; Tenant Impersonation</h1>
+    <p class="text-xs text-slate-500">Investigate customer issues securely with time-limited, audited impersonation and support ticket queue.</p>
+  </div>
+
+  <!-- Quick Impersonate Card -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-5">
+    <h2 class="text-base font-bold text-slate-900">Quick Support Impersonation</h2>
+    <p class="mt-0.5 text-xs text-slate-500">Select a tenant and enter a support reason. Default mode is Read-Only ({{ platform_cfg.impersonation_timeout_minutes }} mins timeout).</p>
+    <form method="post" onsubmit="this.action = '/platform/support/impersonate/' + this.shop_id.value + '/';" class="mt-4 grid gap-3 sm:grid-cols-4">
+      {% csrf_token %}
+      <div>
+        <select name="shop_id" required class="pos-input">
+          <option value="">Select Tenant...</option>
+          {% for sh in shops %}
+            <option value="{{ sh.pk }}">{{ sh.name }} (#{{ sh.pk }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="sm:col-span-2">
+        <input type="text" name="reason" required placeholder="Support ticket # or investigation reason" class="pos-input">
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="submit" class="w-full rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800">Access as Tenant</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Support Tickets -->
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Tenant Support Requests</h2></div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold text-slate-500">
+          <tr><th class="px-4 py-3">ID</th><th class="px-4 py-3">Tenant</th><th class="px-4 py-3">Type</th><th class="px-4 py-3">Subject &amp; Message</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Action</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for t in tickets %}
+            <tr>
+              <td class="px-4 py-3 font-mono">#{{ t.pk }}</td>
+              <td class="px-4 py-3 font-semibold"><a href="{% url 'platform:tenant_detail' t.shop_id %}" class="text-indigo-600 hover:underline">{{ t.shop.name }}</a></td>
+              <td class="px-4 py-3 uppercase">{{ t.kind }}</td>
+              <td class="px-4 py-3"><p class="font-semibold text-slate-900">{{ t.subject }}</p><p class="text-slate-500">{{ t.message|truncatechars:100 }}</p></td>
+              <td class="px-4 py-3 font-semibold uppercase">{{ t.status }}</td>
+              <td class="px-4 py-3 text-right">
+                <form method="post" action="{% url 'platform:ticket_resolve' t.pk %}">
+                  {% csrf_token %}
+                  <button type="submit" class="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold hover:bg-slate-50">
+                    {% if t.status == 'open' %}Mark Closed{% else %}Reopen{% endif %}
+                  </button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">No support tickets logged.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Impersonation Audit History -->
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Impersonation Session Log</h2></div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold text-slate-500">
+          <tr><th class="px-4 py-3">Operator</th><th class="px-4 py-3">Tenant / Target</th><th class="px-4 py-3">Mode</th><th class="px-4 py-3">Reason</th><th class="px-4 py-3">Started</th><th class="px-4 py-3">Ended</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for imp in impersonations %}
+            <tr>
+              <td class="px-4 py-3 font-semibold">{{ imp.operator.username }}</td>
+              <td class="px-4 py-3">{{ imp.shop.name }} ({{ imp.target_user.username|default:"—" }})</td>
+              <td class="px-4 py-3">{% if imp.allow_write %}Read/Write{% else %}Read-Only{% endif %}</td>
+              <td class="px-4 py-3 text-slate-600">{{ imp.reason }}</td>
+              <td class="px-4 py-3 text-slate-500">{{ imp.started_at|date:"d M Y H:i" }}</td>
+              <td class="px-4 py-3 text-slate-500">{{ imp.ended_at|date:"d M Y H:i"|default:"Active / Open" }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">No impersonation sessions recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

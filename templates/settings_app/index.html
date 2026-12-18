@@ -1,0 +1,336 @@
+{% extends "base.html" %}
+{% block title %}Settings · AH POS{% endblock %}
+{% block content %}
+<div x-data="settingsApp()" class="space-y-5">
+
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2 text-xs font-semibold text-slate-500">
+        <span class="rounded-md bg-brand-50 px-2 py-0.5 text-brand-700">Business-Wide Settings</span>
+        <span>·</span>
+        <span>Applies across {{ shop.name }}</span>
+      </div>
+      <h1 class="mt-1 text-2xl font-bold text-slate-900">Settings</h1>
+      <p class="text-sm text-slate-500">Currency, language, staff permissions, security, subscription billing, backups, and integrations.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if user_perms.settings %}
+        <a href="{% url 'store_settings' %}"
+           class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:border-brand-400 hover:text-brand-600">
+          Branch Settings (GST, Receipts, POS) →
+        </a>
+      {% endif %}
+      <span class="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+        Plan: {{ subscription.plan.name }} ({{ subscription.get_status_display }})
+      </span>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div x-show="toast.msg" x-cloak x-transition
+       class="flex items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium"
+       :class="toast.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'">
+    <span x-text="toast.msg"></span>
+    <button type="button" @click="toast.msg = ''" class="ml-4 text-xs opacity-70 hover:opacity-100">✕</button>
+  </div>
+
+  <div class="grid items-start gap-6 lg:grid-cols-12">
+    <!-- Left Settings Sidebar -->
+    <aside class="rounded-2xl border border-slate-200 bg-white p-3 lg:col-span-3">
+      <nav class="space-y-1">
+        {% for s in sections %}
+          <button type="button" @click="switchSection('{{ s.key }}')"
+                  class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition"
+                  :class="section === '{{ s.key }}' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'">
+            <i data-lucide="{{ s.icon }}" class="h-4 w-4 shrink-0"></i>
+            <span>{{ s.label }}</span>
+          </button>
+        {% endfor %}
+      </nav>
+      {% if user_perms.settings %}
+        <div class="mt-4 border-t border-slate-100 pt-3 text-xs">
+          <p class="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Looking for POS / GST?</p>
+          <a href="{% url 'store_settings_section' 'tax' %}" class="mt-1 block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">Tax &amp; GST Settings →</a>
+          <a href="{% url 'store_settings_section' 'receipt' %}" class="block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">Receipt &amp; Printers →</a>
+          <a href="{% url 'store_settings_section' 'payments' %}" class="block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">POS Payment Modes →</a>
+        </div>
+      {% endif %}
+    </aside>
+
+    <!-- Right Content Area -->
+    <div class="space-y-6 lg:col-span-9">
+      {% if user_perms.settings %}
+        <div x-show="section === 'general'" x-cloak>{% include "settings_app/_general.html" %}</div>
+      {% endif %}
+      <div x-show="section === 'account'" x-cloak>{% include "settings_app/_account.html" %}</div>
+      {% if user_perms.user_management %}
+        <div x-show="section === 'users'" x-cloak>{% include "settings_app/_users.html" %}</div>
+      {% endif %}
+      {% if user_perms.settings %}
+        <div x-show="section === 'notifications'" x-cloak>{% include "settings_app/_notifications.html" %}</div>
+      {% endif %}
+      <div x-show="section === 'security'" x-cloak>{% include "settings_app/_security.html" %}</div>
+      {% if user_perms.settings %}
+        <div x-show="section === 'billing'" x-cloak>{% include "settings_app/_billing.html" %}</div>
+        <div x-show="section === 'integrations'" x-cloak>{% include "settings_app/_integrations.html" %}</div>
+        <div x-show="section === 'backup'" x-cloak>{% include "settings_app/_backup.html" %}</div>
+      {% endif %}
+      <div x-show="section === 'support'" x-cloak>{% include "settings_app/_support.html" %}</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_ROLE_PERMS = {{ default_role_perms_json|safe }};
+const INITIAL_USERS = {{ staff_users_json|safe }};
+const ACTIVE_STORE_ID = "{{ active_store.pk|default:'' }}";
+
+function settingsApp() {
+  return {
+    section: "{{ active_section }}",
+    busy: false,
+    toast: { ok: true, msg: "" },
+    fieldErrors: {},
+
+    // User Management state
+    users: INITIAL_USERS,
+    userModal: false,
+    resetPwdModal: false,
+    resetTarget: null,
+    resetPwd: "",
+    userForm: {
+      id: null, username: "", first_name: "", last_name: "", email: "", phone: "",
+      role: "cashier", custom_role_name: "", store_id: ACTIVE_STORE_ID, password: "", is_active: true,
+      permissions: { ...DEFAULT_ROLE_PERMS.cashier },
+    },
+
+    // Security / 2FA / Sessions state
+    totpSecret: "{{ user.totp_secret|escapejs }}",
+    totpUri: "{{ totp_uri|escapejs }}",
+    totpCode: "",
+    twoFactorEnabled: {{ user.two_factor_enabled|yesno:"true,false" }},
+
+    // Integrations state
+    apiKey: "{{ shop_settings.api_key|escapejs }}",
+    webhookSecret: "{{ shop_settings.webhook_secret|escapejs }}",
+
+    // Billing state
+    billingCycle: "{{ subscription.billing_cycle }}",
+    subPlan: "{{ subscription.plan.name|escapejs }}",
+    subStatus: "{{ subscription.get_status_display|escapejs }}",
+    subRenews: "{{ subscription.renews_at|date:'d M Y'|default:'—' }}",
+
+    // Support state
+    newTickets: [],
+
+    notify(msg, ok = true) {
+      this.toast = { ok, msg };
+      if (ok) setTimeout(() => { if (this.toast.msg === msg) this.toast.msg = ""; }, 4000);
+    },
+
+    switchSection(key) {
+      this.section = key;
+      this.fieldErrors = {};
+      const url = key === "general" ? "{% url 'settings' %}" : "{% url 'settings' %}section/" + key + "/";
+      history.replaceState(null, "", url);
+    },
+
+    applyTheme(theme) {
+      const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.classList.toggle("dark", dark);
+    },
+
+    async submitForm(formEl, url, onSuccess = null) {
+      if (this.busy) return;
+      this.busy = true;
+      this.fieldErrors = {};
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "X-CSRFToken": "{{ csrf_token }}" },
+          body: new FormData(formEl),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          this.fieldErrors = data.errors || {};
+          throw new Error(data.error || "Unable to save settings.");
+        }
+        this.notify(data.message || "Saved.", true);
+        if (onSuccess) onSuccess(data);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async postJson(url, payload) {
+      if (this.busy) return null;
+      this.busy = true;
+      this.fieldErrors = {};
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          this.fieldErrors = data.errors || {};
+          throw new Error(data.error || "Request failed.");
+        }
+        if (data.message) this.notify(data.message, true);
+        return data;
+      } catch (e) {
+        this.notify(e.message, false);
+        return null;
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async postForm(url, params) {
+      if (this.busy) return null;
+      this.busy = true;
+      try {
+        const body = new URLSearchParams(params);
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "X-CSRFToken": "{{ csrf_token }}" },
+          body,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Request failed.");
+        if (data.message) this.notify(data.message, true);
+        return data;
+      } catch (e) {
+        this.notify(e.message, false);
+        return null;
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    openAddUser() {
+      this.fieldErrors = {};
+      this.userForm = {
+        id: null, username: "", first_name: "", last_name: "", email: "", phone: "",
+        role: "cashier", custom_role_name: "", store_id: ACTIVE_STORE_ID, password: "", is_active: true,
+        permissions: { ...DEFAULT_ROLE_PERMS.cashier },
+      };
+      this.userModal = true;
+    },
+
+    openEditUser(u) {
+      this.fieldErrors = {};
+      this.userForm = {
+        id: u.id, username: u.username, first_name: u.first_name, last_name: u.last_name,
+        email: u.email, phone: u.phone, role: u.role, custom_role_name: u.custom_role_name || "",
+        store_id: u.store_id || (u.role === "owner" || u.role === "admin" ? "" : ACTIVE_STORE_ID),
+        password: "", is_active: u.is_active, permissions: { ...u.permissions },
+      };
+      this.userModal = true;
+    },
+
+    onRoleChange() {
+      if (DEFAULT_ROLE_PERMS[this.userForm.role]) {
+        this.userForm.permissions = { ...DEFAULT_ROLE_PERMS[this.userForm.role] };
+      }
+      if ((this.userForm.role !== "owner" && this.userForm.role !== "admin") && !this.userForm.store_id) {
+        this.userForm.store_id = ACTIVE_STORE_ID;
+      }
+    },
+
+    async saveStaffUser() {
+      const data = await this.postJson("{% url 'settings_manage_user' %}", { action: "save", ...this.userForm });
+      if (data && data.users) {
+        this.users = data.users;
+        this.userModal = false;
+      }
+    },
+
+    async deleteStaffUser(u) {
+      if (!confirm(`Delete user "${u.username}"? This cannot be undone.`)) return;
+      const data = await this.postJson("{% url 'settings_manage_user' %}", { action: "delete", id: u.id });
+      if (data && data.users) this.users = data.users;
+    },
+
+    openResetPwd(u) {
+      this.resetTarget = u;
+      this.resetPwd = "";
+      this.resetPwdModal = true;
+    },
+
+    async submitResetPwd() {
+      const data = await this.postJson("{% url 'settings_manage_user' %}", {
+        action: "reset_password", id: this.resetTarget.id, password: this.resetPwd,
+      });
+      if (data) this.resetPwdModal = false;
+    },
+
+    async setup2FA() {
+      const data = await this.postForm("{% url 'settings_security' %}", { action: "totp_setup" });
+      if (data) { this.totpSecret = data.secret; this.totpUri = data.uri; }
+    },
+
+    async enable2FA() {
+      const data = await this.postForm("{% url 'settings_security' %}", { action: "totp_enable", code: this.totpCode });
+      if (data) { this.twoFactorEnabled = true; this.totpCode = ""; }
+    },
+
+    async disable2FA() {
+      if (!confirm("Disable two-factor authentication for your account?")) return;
+      const data = await this.postForm("{% url 'settings_security' %}", { action: "totp_disable" });
+      if (data) { this.twoFactorEnabled = false; this.totpSecret = ""; this.totpUri = ""; }
+    },
+
+    async revokeSession(key) {
+      const data = await this.postForm("{% url 'settings_security' %}", { action: "revoke_session", session_key: key });
+      if (data) document.getElementById("sess-" + key)?.remove();
+    },
+
+    async logoutAllDevices() {
+      if (!confirm("Log out from all other active devices?")) return;
+      const data = await this.postForm("{% url 'settings_security' %}", { action: "logout_all" });
+      if (data) location.reload();
+    },
+
+    async switchPlan(planCode) {
+      if (!confirm(`Switch subscription to ${planCode.toUpperCase()} (${this.billingCycle})?`)) return;
+      const data = await this.postForm("{% url 'settings_billing' %}", {
+        action: "change", plan: planCode, billing_cycle: this.billingCycle,
+      });
+      if (data) {
+        this.subPlan = data.plan_name;
+        this.subStatus = data.status;
+        this.subRenews = data.renews_at;
+        setTimeout(() => location.reload(), 600);
+      }
+    },
+
+    async cancelSubscription() {
+      if (!confirm("Cancel your store subscription? Adding new users or products will be restricted.")) return;
+      const data = await this.postForm("{% url 'settings_billing' %}", { action: "cancel" });
+      if (data) {
+        this.subStatus = data.status;
+        setTimeout(() => location.reload(), 600);
+      }
+    },
+
+    async rotateKey(target) {
+      if (!confirm(`Regenerate ${target === 'webhook' ? 'webhook secret' : 'API key'}? Existing integrations using the old key will stop working.`)) return;
+      const data = await this.postForm("{% url 'settings_rotate_keys' %}", { target });
+      if (data) {
+        if (data.api_key) this.apiKey = data.api_key;
+        if (data.webhook_secret) this.webhookSecret = data.webhook_secret;
+      }
+    },
+
+    async copyText(val) {
+      await navigator.clipboard.writeText(val);
+      this.notify("Copied to clipboard.", true);
+    },
+  };
+}
+</script>
+{% endblock %}

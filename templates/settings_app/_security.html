@@ -1,0 +1,136 @@
+<div class="space-y-6">
+  <!-- Change Password -->
+  <form @submit.prevent="submitForm($el, '{% url 'settings_change_password' %}', () => $el.reset())"
+        class="rounded-2xl border border-slate-200 bg-white p-6">
+    <div class="border-b border-slate-100 pb-4">
+      <h2 class="text-lg font-bold text-slate-900">Change Password</h2>
+      <p class="text-xs text-slate-500">Update your account password without signing out your current session.</p>
+    </div>
+    <div class="mt-4 grid gap-4 sm:grid-cols-3">
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Current password</label>
+        <input type="password" name="old_password" required class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">New password</label>
+        <input type="password" name="new_password1" required class="pos-input">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Confirm new password</label>
+        <input type="password" name="new_password2" required class="pos-input">
+      </div>
+    </div>
+    <div class="mt-4 flex justify-end">
+      <button type="submit" :disabled="busy" class="rounded-xl bg-brand-600 px-5 py-2 text-xs font-semibold text-white hover:bg-brand-700">
+        Update Password
+      </button>
+    </div>
+  </form>
+
+  <!-- Two-Factor Authentication (TOTP) -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">Two-Factor Authentication (2FA)</h2>
+        <p class="text-xs text-slate-500">Protect your login with a 6-digit code from any TOTP authenticator app.</p>
+      </div>
+      <span class="rounded-full px-3 py-1 text-xs font-semibold"
+            :class="twoFactorEnabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'"
+            x-text="twoFactorEnabled ? 'Enabled' : 'Disabled'"></span>
+    </div>
+
+    <div class="mt-4 space-y-4">
+      <template x-if="!twoFactorEnabled && !totpSecret">
+        <button type="button" @click="setup2FA()" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+          Setup Authenticator 2FA
+        </button>
+      </template>
+
+      <template x-if="!twoFactorEnabled && totpSecret">
+        <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+          <p class="font-semibold text-slate-800">1. Add this setup key to your authenticator app (Google Authenticator / Authy):</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <code class="rounded-lg bg-white px-3 py-1.5 font-mono text-sm font-bold text-slate-900 ring-1 ring-slate-200" x-text="totpSecret"></code>
+            <button type="button" @click="copyText(totpSecret)" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700">Copy secret</button>
+          </div>
+          <p class="text-slate-500 break-all" x-text="totpUri"></p>
+          <p class="pt-1 font-semibold text-slate-800">2. Enter the 6-digit verification code to activate:</p>
+          <div class="flex max-w-xs gap-2">
+            <input type="text" maxlength="6" x-model="totpCode" placeholder="123456" class="pos-input font-mono">
+            <button type="button" @click="enable2FA()" class="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700">Verify</button>
+          </div>
+        </div>
+      </template>
+
+      <template x-if="twoFactorEnabled">
+        <button type="button" @click="disable2FA()" class="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
+          Disable 2FA
+        </button>
+      </template>
+    </div>
+  </div>
+
+  <!-- Active Sessions & Devices -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">Active Sessions &amp; Devices</h2>
+        <p class="text-xs text-slate-500">Manage browsers currently signed in to your account.</p>
+      </div>
+      <button type="button" @click="logoutAllDevices()" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
+        Logout all other devices
+      </button>
+    </div>
+    <div class="mt-4 divide-y divide-slate-100">
+      {% for s in sessions %}
+        <div id="sess-{{ s.session_key }}" class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+          <div>
+            <p class="font-semibold text-slate-900">
+              {{ s.device_label }}
+              {% if s.is_current %}<span class="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Current</span>{% endif %}
+            </p>
+            <p class="text-xs text-slate-500">IP: {{ s.ip_address }} · Last active: {{ s.last_seen }}</p>
+          </div>
+          {% if not s.is_current %}
+            <button type="button" @click="revokeSession('{{ s.session_key }}')" class="text-xs font-semibold text-red-600 hover:underline">Revoke</button>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="py-4 text-xs text-slate-500">No active sessions recorded.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Login History & Security Alerts -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-6">
+    <h2 class="text-lg font-bold text-slate-900">Login Activity &amp; Security Alerts</h2>
+    <div class="mt-4 overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+        <thead class="bg-slate-50 font-semibold uppercase text-slate-500">
+          <tr>
+            <th class="px-4 py-2.5">Date</th>
+            <th class="px-4 py-2.5">Status</th>
+            <th class="px-4 py-2.5">IP Address</th>
+            <th class="px-4 py-2.5">Details</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for log in login_logs %}
+            <tr>
+              <td class="px-4 py-2.5 text-slate-600">{{ log.created_at|date:"d M Y, h:i A" }}</td>
+              <td class="px-4 py-2.5">
+                <span class="rounded-full px-2 py-0.5 font-semibold {% if log.status == 'success' %}bg-emerald-50 text-emerald-700{% else %}bg-red-50 text-red-700{% endif %}">
+                  {{ log.status }}
+                </span>
+              </td>
+              <td class="px-4 py-2.5 font-mono text-slate-600">{{ log.ip_address|default:"—" }}</td>
+              <td class="px-4 py-2.5 text-slate-600">{{ log.note|default:log.user_agent|truncatechars:60 }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="px-4 py-4 text-center text-slate-500">No login events recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

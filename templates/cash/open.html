@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Start New Shift · AH POS{% endblock %}
+{% block content %}
+<div x-data="openShiftForm()" class="mx-auto max-w-3xl space-y-5">
+  <div class="flex items-center justify-between">
+    <div>
+      <a href="{% url 'cash_dashboard' %}" class="text-xs font-semibold text-brand-600 hover:underline">← Back to Cash Shifts</a>
+      <h1 class="mt-1 text-2xl font-bold text-slate-900">Start New Cash Shift</h1>
+      <p class="text-sm text-slate-500">{{ store.name }} · Record your opening drawer float.</p>
+    </div>
+  </div>
+
+  {% if error %}
+    <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" class="space-y-5 rounded-2xl border border-slate-200 bg-white p-6">
+    {% csrf_token %}
+    <input type="hidden" name="use_denominations" :value="useDenoms ? '1' : '0'">
+
+    {% if can_pick_cashier %}
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Cashier</label>
+        <select name="cashier_id" class="pos-input text-sm">
+          {% for u in staff %}
+            <option value="{{ u.pk }}" {% if u.pk == request.user.pk %}selected{% endif %}>
+              {{ u.get_full_name|default:u.username }} ({{ u.role_label }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endif %}
+
+    <div>
+      <div class="mb-1 flex items-center justify-between">
+        <label class="text-xs font-semibold text-slate-700">Opening Float Amount (₹)</label>
+        <button type="button" @click="useDenoms = !useDenoms"
+                class="text-xs font-semibold text-brand-600 hover:underline"
+                x-text="useDenoms ? 'Enter lump-sum instead' : 'Count opening denominations'"></button>
+      </div>
+      <input type="number" name="opening_float" min="0" step="0.01" required
+             x-model="openingFloat" :readonly="useDenoms"
+             class="pos-input text-xl font-bold" placeholder="0.00">
+    </div>
+
+    <div x-show="useDenoms" x-cloak class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-bold uppercase tracking-wide text-slate-600">Opening Denomination Breakdown</h2>
+        <button type="button" @click="resetDenoms()" class="text-xs font-semibold text-slate-500 hover:text-slate-700">Reset</button>
+      </div>
+      <div class="grid gap-2 sm:grid-cols-2">
+        {% for d in denoms %}
+          <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+            <span class="font-semibold text-slate-800">{{ d.label }}</span>
+            <div class="flex items-center gap-2">
+              <input type="number" min="0" name="denom_{{ d.idx }}"
+                     x-model.number="counts[{{ d.idx }}]" @input="recalc()"
+                     class="w-16 rounded border border-slate-200 px-2 py-1 text-center font-bold">
+              <span class="w-20 text-right font-mono text-slate-600"
+                    x-text="'₹' + ((counts[{{ d.idx }}] || 0) * {{ d.value }}).toFixed(2)"></span>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div>
+      <label class="mb-1 block text-xs font-semibold text-slate-700">Opening Notes (optional)</label>
+      <textarea name="opening_notes" rows="2" placeholder="Handover notes, starting change reserve..." class="pos-input text-sm"></textarea>
+    </div>
+
+    <div class="flex justify-end gap-3 border-t border-slate-100 pt-4">
+      <a href="{% url 'cash_dashboard' %}" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Cancel</a>
+      <button type="submit" class="rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-700">
+        Confirm &amp; Start Shift
+      </button>
+    </div>
+  </form>
+</div>
+<script>
+const OPEN_VALS = [{% for d in denoms %}{{ d.value }},{% endfor %}];
+function openShiftForm() {
+  return {
+    useDenoms: false,
+    openingFloat: "0.00",
+    counts: OPEN_VALS.map(() => 0),
+    recalc() {
+      const sum = this.counts.reduce((acc, qty, idx) => acc + (Number(qty) || 0) * OPEN_VALS[idx], 0);
+      this.openingFloat = sum.toFixed(2);
+    },
+    resetDenoms() {
+      this.counts = OPEN_VALS.map(() => 0);
+      this.openingFloat = "0.00";
+    },
+  };
+}
+</script>
+{% endblock %}

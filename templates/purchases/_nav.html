@@ -1,0 +1,37 @@
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+  <nav class="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
+    <a href="{% url 'purchases' %}"
+       class="rounded-xl px-3.5 py-1.5 text-xs font-semibold transition {% if active_tab == 'purchases' %}bg-brand-600 text-white shadow-xs{% else %}text-slate-600 hover:bg-slate-100{% endif %}">
+      Purchases
+    </a>
+    <a href="{% url 'payables_dashboard' %}"
+       class="rounded-xl px-3.5 py-1.5 text-xs font-semibold transition {% if active_tab == 'payables' %}bg-brand-600 text-white shadow-xs{% else %}text-slate-600 hover:bg-slate-100{% endif %}">
+      Payables Dashboard
+    </a>
+    <a href="{% url 'supplier_bills' %}"
+       class="rounded-xl px-3.5 py-1.5 text-xs font-semibold transition {% if active_tab == 'bills' %}bg-brand-600 text-white shadow-xs{% else %}text-slate-600 hover:bg-slate-100{% endif %}">
+      Supplier Bills
+    </a>
+    <a href="{% url 'supplier_payment_history' %}"
+       class="rounded-xl px-3.5 py-1.5 text-xs font-semibold transition {% if active_tab == 'payments' %}bg-brand-600 text-white shadow-xs{% else %}text-slate-600 hover:bg-slate-100{% endif %}">
+      Payment History
+    </a>
+    <a href="{% url 'purchase_returns_list' %}"
+       class="rounded-xl px-3.5 py-1.5 text-xs font-semibold transition {% if active_tab == 'returns' %}bg-brand-600 text-white shadow-xs{% else %}text-slate-600 hover:bg-slate-100{% endif %}">
+      Purchase Returns
+    </a>
+  </nav>
+  <div class="flex flex-wrap items-center gap-2">
+    {% if request.user.role != "cashier" %}
+      <a href="{% url 'supplier_payment_create' %}" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        + Record Payment
+      </a>
+      <a href="{% url 'purchase_return_select' %}" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+        + New Return
+      </a>
+      <a href="{% url 'purchase_add' %}" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-brand-700">
+        + Record Purchase
+      </a>
+    {% endif %}
+  </div>
+</div>
