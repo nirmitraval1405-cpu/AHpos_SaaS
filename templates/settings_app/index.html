@@ -104,11 +104,17 @@ function settingsApp() {
       permissions: { ...DEFAULT_ROLE_PERMS.cashier },
     },
 
-    // Security / 2FA / Sessions state
+    // Security / 2FA / Sessions / Support Consent state
     totpSecret: "{{ user.totp_secret|escapejs }}",
     totpUri: "{{ totp_uri|escapejs }}",
     totpCode: "",
     twoFactorEnabled: {{ user.two_factor_enabled|yesno:"true,false" }},
+    supportActive: {{ support_access_active|yesno:"true,false" }},
+    supportCode: "{{ shop_settings.support_access_code|escapejs }}",
+    supportExpires: "{{ shop_settings.support_access_expires_at|date:'d M Y, h:i A'|default:'—' }}",
+    supportHours: "24",
+    supportAllowFinancials: {{ shop_settings.support_allow_financials|yesno:"true,false" }},
+    supportNotifyEmail: {{ shop_settings.support_notify_email|yesno:"true,false" }},
 
     // Integrations state
     apiKey: "{{ shop_settings.api_key|escapejs }}",
@@ -293,6 +299,30 @@ function settingsApp() {
       if (!confirm("Log out from all other active devices?")) return;
       const data = await this.postForm("{% url 'settings_security' %}", { action: "logout_all" });
       if (data) location.reload();
+    },
+
+    async grantSupportAccess() {
+      const data = await this.postForm("{% url 'settings_security' %}", {
+        action: "grant_support_access",
+        hours: this.supportHours,
+        allow_financials: this.supportAllowFinancials ? "1" : "0",
+        notify_email: this.supportNotifyEmail ? "1" : "0",
+      });
+      if (data) {
+        this.supportActive = true;
+        this.supportCode = data.code;
+        this.supportExpires = data.expires_at;
+        this.supportAllowFinancials = data.allow_financials;
+      }
+    },
+
+    async revokeSupportAccess() {
+      const data = await this.postForm("{% url 'settings_security' %}", { action: "revoke_support_access" });
+      if (data) {
+        this.supportActive = false;
+        this.supportCode = "";
+        this.supportExpires = "—";
+      }
     },
 
     async switchPlan(planCode) {

@@ -1,11 +1,17 @@
 from datetime import timedelta
 from decimal import Decimal
 import secrets
+import threading
 
-from django.db import models
+from django.core.cache import cache
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from apps.core.models import TenantModel
+
+PLANS_CATALOG_CACHE_KEY = "ahpos:subscription_plans:active:v1"
+PLANS_CATALOG_TTL = 3600
+_PLAN_INIT_LOCK = threading.Lock()
 
 
 def _gen_token():
@@ -76,12 +82,56 @@ class ShopSettings(models.Model):
     webhook_url = models.URLField(blank=True)
     webhook_secret = models.CharField(max_length=64, default=_gen_token)
 
+    # Privacy & Client-Approved Support Governance
+    support_access_enabled = models.BooleanField(default=False)
+    support_access_code = models.CharField(max_length=16, blank=True)
+    support_access_expires_at = models.DateTimeField(null=True, blank=True)
+    support_allow_financials = models.BooleanField(default=False)
+    support_notify_email = models.BooleanField(default=True)
+
     updated_at = models.DateTimeField(auto_now=True)
 
     @classmethod
     def for_shop(cls, shop):
         obj, _ = cls.objects.get_or_create(shop=shop)
         return obj
+
+    def is_support_access_active(self) -> bool:
+        if not self.support_access_enabled:
+            return False
+        if self.support_access_expires_at and self.support_access_expires_at <= timezone.now():
+            return False
+        return True
+
+    def grant_support_access(self, *, hours: int = 24, allow_financials: bool = False) -> str:
+        code = f"SUP-{secrets.token_hex(3).upper()}"
+        self.support_access_enabled = True
+        self.support_access_code = code
+        self.support_access_expires_at = timezone.now() + timedelta(hours=max(1, min(int(hours), 168)))
+        self.support_allow_financials = bool(allow_financials)
+        self.save(
+            update_fields=[
+                "support_access_enabled",
+                "support_access_code",
+                "support_access_expires_at",
+                "support_allow_financials",
+            ]
+        )
+        return code
+
+    def revoke_support_access(self):
+        self.support_access_enabled = False
+        self.support_access_code = ""
+        self.support_access_expires_at = None
+        self.support_allow_financials = False
+        self.save(
+            update_fields=[
+                "support_access_enabled",
+                "support_access_code",
+                "support_access_expires_at",
+                "support_allow_financials",
+            ]
+        )
 
 
 class UserSession(models.Model):
@@ -127,6 +177,25 @@ class SubscriptionPlan(models.Model):
 
     def __str__(self):
         return self.name
+
+    @classmethod
+    def invalidate_catalog_cache(cls):
+        cache.delete(PLANS_CATALOG_CACHE_KEY)
+
+    @classmethod
+    def get_active_catalog(cls) -> list:
+        cached = cache.get(PLANS_CATALOG_CACHE_KEY)
+        if cached is not None:
+            return cached
+        with _PLAN_INIT_LOCK:
+            cached = cache.get(PLANS_CATALOG_CACHE_KEY)
+            if cached is not None:
+                return cached
+            plans = list(cls.objects.filter(is_active=True).order_by("sort_order", "monthly_price"))
+            if not plans:
+                plans = list(cls.ensure_defaults().order_by("sort_order", "monthly_price"))
+            cache.set(PLANS_CATALOG_CACHE_KEY, plans, timeout=PLANS_CATALOG_TTL)
+            return plans
 
     @classmethod
     def ensure_defaults(cls):
@@ -198,15 +267,26 @@ class SubscriptionPlan(models.Model):
                 "sort_order": 3,
             },
         ]
-        for spec in defaults:
-            obj, created = cls.objects.get_or_create(code=spec["code"], defaults=spec)
-            if not created:
-                merged = {**spec["entitlements"], **(obj.entitlements or {})}
-                if merged != (obj.entitlements or {}):
-                    obj.max_stores = spec["max_stores"]
-                    obj.entitlements = merged
-                    obj.save(update_fields=["max_stores", "entitlements"])
-        return cls.objects.filter(is_active=True)
+        with _PLAN_INIT_LOCK:
+            codes = [spec["code"] for spec in defaults]
+            existing_map = {p.code: p for p in cls.objects.filter(code__in=codes)}
+            for spec in defaults:
+                obj = existing_map.get(spec["code"])
+                if obj is None:
+                    try:
+                        with transaction.atomic():
+                            obj, _ = cls.objects.get_or_create(code=spec["code"], defaults=spec)
+                    except IntegrityError:
+                        obj = cls.objects.get(code=spec["code"])
+                else:
+                    merged = {**spec["entitlements"], **(obj.entitlements or {})}
+                    if merged != (obj.entitlements or {}):
+                        obj.max_stores = spec["max_stores"]
+                        obj.entitlements = merged
+                        obj.save(update_fields=["max_stores", "entitlements"])
+        active_qs = cls.objects.filter(is_active=True)
+        cache.set(PLANS_CATALOG_CACHE_KEY, list(active_qs.order_by("sort_order", "monthly_price")), timeout=PLANS_CATALOG_TTL)
+        return active_qs
 
 
 class ShopSubscription(models.Model):
@@ -235,17 +315,23 @@ class ShopSubscription(models.Model):
 
     @classmethod
     def for_shop(cls, shop):
-        SubscriptionPlan.ensure_defaults()
         existing = cls.objects.filter(shop=shop).select_related("plan").first()
         if existing:
             return existing
         starter = SubscriptionPlan.objects.order_by("sort_order").first()
-        return cls.objects.create(
-            shop=shop,
-            plan=starter,
-            status=cls.Status.ACTIVE,
-            renews_at=timezone.localdate() + timedelta(days=30),
-        )
+        if starter is None:
+            SubscriptionPlan.ensure_defaults()
+            starter = SubscriptionPlan.objects.order_by("sort_order").first()
+        with transaction.atomic():
+            sub, _ = cls.objects.get_or_create(
+                shop=shop,
+                defaults={
+                    "plan": starter,
+                    "status": cls.Status.ACTIVE,
+                    "renews_at": timezone.localdate() + timedelta(days=30),
+                },
+            )
+        return cls.objects.select_related("plan").get(pk=sub.pk)
 
 
 class BillingInvoice(TenantModel):

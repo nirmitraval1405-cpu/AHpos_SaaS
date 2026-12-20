@@ -10,22 +10,27 @@
   <!-- Quick Impersonate Card -->
   <div class="rounded-2xl border border-slate-200 bg-white p-5">
     <h2 class="text-base font-bold text-slate-900">Quick Support Impersonation</h2>
-    <p class="mt-0.5 text-xs text-slate-500">Select a tenant and enter a support reason. Default mode is Read-Only ({{ platform_cfg.impersonation_timeout_minutes }} mins timeout).</p>
-    <form method="post" onsubmit="this.action = '/platform/support/impersonate/' + this.shop_id.value + '/';" class="mt-4 grid gap-3 sm:grid-cols-4">
+    <p class="mt-0.5 text-xs text-slate-500">Select a tenant that has granted active support consent, and enter their approval code + ticket reason. Data exports are always blocked.</p>
+    <form method="post" onsubmit="this.action = '/platform/support/impersonate/' + this.shop_id.value + '/';" class="mt-4 grid gap-3 sm:grid-cols-5">
       {% csrf_token %}
       <div>
         <select name="shop_id" required class="pos-input">
           <option value="">Select Tenant...</option>
           {% for sh in shops %}
-            <option value="{{ sh.pk }}">{{ sh.name }} (#{{ sh.pk }})</option>
+            <option value="{{ sh.pk }}">
+              {{ sh.name }} (#{{ sh.pk }}){% if sh.settings.is_support_access_active %} · Consent Active{% else %} · Locked{% endif %}
+            </option>
           {% endfor %}
         </select>
+      </div>
+      <div>
+        <input type="text" name="support_code" required placeholder="Approval code (SUP-...)" class="pos-input font-mono uppercase">
       </div>
       <div class="sm:col-span-2">
         <input type="text" name="reason" required placeholder="Support ticket # or investigation reason" class="pos-input">
       </div>
       <div class="flex items-center gap-2">
-        <button type="submit" class="w-full rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800">Access as Tenant</button>
+        <button type="submit" {% if not can_impersonate %}disabled{% endif %} class="w-full rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50">Access as Tenant</button>
       </div>
     </form>
   </div>

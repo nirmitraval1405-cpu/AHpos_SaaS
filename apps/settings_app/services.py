@@ -1,9 +1,11 @@
 from decimal import Decimal
 import json
+import time
 
 from django.contrib.sessions.models import Session
+from django.core.cache import cache
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.catalog.models import Category, Product
@@ -220,26 +222,76 @@ def restore_business_json(shop, raw_bytes: bytes, user=None) -> dict:
     return restored
 
 
+ALERTS_CACHE_TTL = 60
+
+
+def _alerts_version_key(shop_id: int) -> str:
+    return f"ahpos:alerts:ver:shop:{shop_id}"
+
+
+def _alerts_active_marker_key(shop_id: int) -> str:
+    return f"ahpos:alerts:active:shop:{shop_id}"
+
+
+def _alerts_cache_key(shop_id: int, store_id, today_str: str, ver: int, prefs_sig: str) -> str:
+    return f"ahpos:alerts:shop:{shop_id}:store:{store_id or 'all'}:{today_str}:v{ver}:{prefs_sig}"
+
+
+def invalidate_alerts_for_shop(shop_id, *, force: bool = False):
+    """Invalidate cached alerts for a shop without thrashing during bulk writes."""
+    if not shop_id:
+        return
+    marker_key = _alerts_active_marker_key(shop_id)
+    if not force and cache.get(marker_key) is None:
+        return
+    cache.delete(marker_key)
+    ver_key = _alerts_version_key(shop_id)
+    cur = cache.get(ver_key)
+    new_ver = (cur + 1) if isinstance(cur, int) else (int(time.time() * 1000) % 1_000_000_000 + 2)
+    cache.set(ver_key, new_ver, timeout=86400)
+
+
 def build_in_app_alerts(shop, settings_obj, store=None) -> list[dict]:
-    if not settings_obj.notify_in_app:
+    if not settings_obj or not settings_obj.notify_in_app:
         return []
-    from django.db.models import Q
+
+    today = timezone.localdate()
+    prefs_sig = f"{int(settings_obj.notify_low_stock)}{int(settings_obj.notify_new_order)}{int(settings_obj.notify_subscription)}"
+    ver_key = _alerts_version_key(shop.pk)
+    ver = cache.get(ver_key)
+    if ver is None:
+        ver = 1
+        cache.set(ver_key, ver, timeout=86400)
+
+    store_id = store.pk if store is not None else None
+    cache_key = _alerts_cache_key(shop.pk, store_id, today.isoformat(), ver, prefs_sig)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
     alerts = []
     if settings_obj.notify_low_stock:
-        low_qs = Product.objects.filter(shop=shop).for_store(store).with_stock(store=store).filter(stock__lte=F("reorder_level")).order_by("stock")
-        low_count = low_qs.count()
+        low_rows = list(
+            Product.objects.filter(shop=shop)
+            .for_store(store)
+            .with_stock(store=store)
+            .filter(stock__lte=F("reorder_level"))
+            .order_by("stock")
+            .values_list("name", "stock")
+        )
+        low_count = len(low_rows)
         if low_count:
-            first = low_qs.first()
+            first_name, first_stock = low_rows[0]
             alerts.append({
                 "title": f"{low_count} low-stock item{'s' if low_count != 1 else ''}",
-                "detail": f"{first.name} is at {first.stock.normalize():f} units.",
+                "detail": f"{first_name} is at {first_stock.normalize():f} units.",
                 "url_name": "products",
                 "tone": "amber",
             })
     if settings_obj.notify_new_order:
         from apps.tenants.models import Store
         sale_q = Store.scoped_q(store) if store is not None else Q()
-        today_sales = Sale.objects.filter(sale_q, shop=shop, is_void=False, created_at__date=timezone.localdate()).count()
+        today_sales = Sale.objects.filter(sale_q, shop=shop, is_void=False, created_at__date=today).count()
         if today_sales:
             alerts.append({
                 "title": f"{today_sales} sale{'s' if today_sales != 1 else ''} today",
@@ -256,4 +308,7 @@ def build_in_app_alerts(shop, settings_obj, store=None) -> list[dict]:
                 "url_name": "settings",
                 "tone": "red",
             })
+
+    cache.set(cache_key, alerts, timeout=ALERTS_CACHE_TTL)
+    cache.set(_alerts_active_marker_key(shop.pk), 1, timeout=ALERTS_CACHE_TTL)
     return alerts

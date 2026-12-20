@@ -281,9 +281,20 @@
   <div x-show="impOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
     <div @click.outside="impOpen = false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
       <h3 class="text-base font-bold text-slate-900">Access Tenant Workspace</h3>
-      <p class="mt-1 text-xs text-slate-500">Starts an audited support session for <strong>{{ tenant.name }}</strong> (default read-only for {{ platform_cfg.impersonation_timeout_minutes }} mins). Passwords are never exposed.</p>
+      <p class="mt-1 text-xs text-slate-500">Starts an audited support session for <strong>{{ tenant.name }}</strong> (default read-only for {{ platform_cfg.impersonation_timeout_minutes }} mins). Client consent &amp; approval code are mandatory.</p>
+      <div class="mt-3 rounded-xl px-3 py-2 text-xs {% if tenant_settings.is_support_access_active %}bg-emerald-50 text-emerald-800 border border-emerald-200{% else %}bg-amber-50 text-amber-800 border border-amber-200{% endif %}">
+        {% if tenant_settings.is_support_access_active %}
+          <strong>Client Support Access Active</strong> (expires {{ tenant_settings.support_access_expires_at|date:"d M Y H:i"|default:"never" }})
+        {% else %}
+          <strong>Locked by Client:</strong> Store owner must grant temporary Support Access in Settings → Security first.
+        {% endif %}
+      </div>
       <form method="post" action="{% url 'platform:impersonate_tenant' tenant.pk %}" class="mt-4 space-y-3">
         {% csrf_token %}
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Client Support Approval Code *</label>
+          <input type="text" name="support_code" required placeholder="e.g. SUP-A1B2C3" class="pos-input font-mono uppercase">
+        </div>
         <div>
           <label class="mb-1 block text-xs font-semibold text-slate-700">Support Reason *</label>
           <input type="text" name="reason" required placeholder="Investigating GST report discrepancy (Ticket #12)" class="pos-input">

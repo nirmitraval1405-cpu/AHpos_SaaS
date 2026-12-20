@@ -101,6 +101,12 @@ class User(AbstractUser):
         CASHIER = "cashier", "Cashier"
         CUSTOM = "custom", "Custom Role"
 
+    class PlatformRole(models.TextChoices):
+        OWNER = "owner", "Platform Owner"
+        SUPPORT = "support", "Technical Support"
+        BILLING = "billing", "Billing & Subscriptions"
+        VIEWER = "viewer", "Read-Only Auditor"
+
     shop = models.ForeignKey(
         "tenants.Shop", null=True, blank=True, on_delete=models.CASCADE, related_name="users"
     )
@@ -108,6 +114,7 @@ class User(AbstractUser):
         "tenants.Store", null=True, blank=True, on_delete=models.SET_NULL, related_name="staff_users"
     )
     role = models.CharField(max_length=12, choices=Role.choices, default=Role.CASHIER)
+    platform_role = models.CharField(max_length=16, choices=PlatformRole.choices, default=PlatformRole.OWNER)
     custom_role_name = models.CharField(max_length=50, blank=True)
     phone = models.CharField(max_length=20, blank=True)
     avatar = models.FileField(upload_to="avatars/", blank=True)
@@ -135,6 +142,12 @@ class User(AbstractUser):
             self.is_active
             and self.is_superuser
             and (self.is_platform_operator or self.shop_id is None)
+        )
+
+    def can_impersonate_tenants(self) -> bool:
+        return self.is_platform_admin() and self.platform_role in (
+            self.PlatformRole.OWNER,
+            self.PlatformRole.SUPPORT,
         )
 
     def effective_permissions(self) -> dict:

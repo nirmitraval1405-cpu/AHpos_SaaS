@@ -145,19 +145,67 @@ class PlatformOperatorTests(TestCase):
         self.assertTrue(BillingInvoice.objects.filter(shop=self.shop, status="paid").exists())
 
     def test_impersonation_read_only_guard_exit_and_audit(self):
+        from django.core import mail
+        from apps.settings_app.models import ShopSettings
+
+        # 1. Blocked by default without client support consent
+        self.client.force_login(self.operator)
+        blocked_res = self.client.post(reverse("platform:impersonate_tenant", args=[self.shop.pk]), {
+            "reason": "Unconsented check",
+            "support_code": "SUP-WRONG",
+        })
+        self.assertRedirects(blocked_res, reverse("platform:tenant_detail", args=[self.shop.pk]))
+        self.assertFalse(ImpersonationSession.objects.filter(shop=self.shop).exists())
+
+        # 2. Billing operator cannot impersonate even after consent is granted
+        self.client.force_login(self.owner)
+        grant_res = self.client.post(reverse("settings_security"), {
+            "action": "grant_support_access",
+            "hours": "24",
+            "allow_financials": "0",
+            "notify_email": "1",
+        })
+        self.assertEqual(grant_res.status_code, 200)
+        code = grant_res.json()["code"]
+
+        billing_op = User.objects.create_superuser(
+            username="billing_op", password="Password123!", email="bill@ahpos.local",
+            shop=None, role=User.Role.ADMIN, is_platform_operator=True,
+            platform_role=User.PlatformRole.BILLING,
+        )
+        self.client.force_login(billing_op)
+        self.client.post(reverse("platform:impersonate_tenant", args=[self.shop.pk]), {
+            "reason": "Billing sneak",
+            "support_code": code,
+        })
+        self.assertFalse(ImpersonationSession.objects.filter(shop=self.shop).exists())
+
+        # 3. Technical Support / Owner operator succeeds with valid code and sends email alert
+        self.shop.email = "owner@artyflakes.test"
+        self.shop.save(update_fields=["email"])
+        mail.outbox.clear()
         self.client.force_login(self.operator)
         res = self.client.post(reverse("platform:impersonate_tenant", args=[self.shop.pk]), {
             "reason": "Investigating invoice issue",
+            "support_code": code,
         })
         self.assertRedirects(res, reverse("dashboard"))
         imp = ImpersonationSession.objects.get(shop=self.shop, operator=self.operator)
         self.assertFalse(imp.allow_write)
+        self.assertEqual(len(mail.outbox), 1)
 
-        # Read-only banner shows on dashboard, POST mutations blocked, /platform/ blocked until exit
+        # Read-only banner shows on dashboard, POST mutations blocked, exports blocked, financials hidden, /platform/ blocked
         dash = self.client.get(reverse("dashboard"))
         self.assertContains(dash, "Exit Impersonation")
         self.assertEqual(self.client.post(reverse("category_add"), {"name": "BlockedWrite"}).status_code, 403)
+        self.assertEqual(self.client.get(reverse("settings_export", args=["customers"])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("reports")).status_code, 403)
         self.assertEqual(self.client.get(reverse("platform:tenants")).status_code, 403)
+
+        # GET audit trail recorded dashboard visit & blocked requests
+        imp.refresh_from_db()
+        self.assertTrue(any(entry.get("path") == "/" for entry in imp.actions_log))
+        self.assertTrue(any(entry.get("blocked") == "export" for entry in imp.actions_log))
 
         # Exit impersonation restores operator session & closes session log
         exit_res = self.client.post(reverse("platform:exit_impersonation"))
@@ -165,6 +213,17 @@ class PlatformOperatorTests(TestCase):
         imp.refresh_from_db()
         self.assertIsNotNone(imp.ended_at)
         self.assertTrue(PlatformAuditLog.objects.filter(action="impersonation.end").exists())
+
+        # Revoking support access immediately terminates active sessions
+        self.client.force_login(self.operator)
+        self.client.post(reverse("platform:impersonate_tenant", args=[self.shop.pk]), {
+            "reason": "Follow up",
+            "support_code": code,
+        })
+        ShopSettings.for_shop(self.shop).revoke_support_access()
+        from apps.platform_admin.services import revoke_shop_impersonations
+        revoke_shop_impersonations(self.shop, actor=self.owner)
+        self.assertFalse(ImpersonationSession.objects.filter(shop=self.shop, ended_at__isnull=True).exists())
 
     def test_error_redaction_and_webhook_idempotent_retry(self):
         cleaned = redact_sensitive({
@@ -232,3 +291,60 @@ class PlatformOperatorTests(TestCase):
         sr = self.client.get(reverse("platform:search") + "?q=Beta")
         self.assertEqual(sr.status_code, 200)
         self.assertEqual(sr.json()["results"][0]["title"], "Beta Retail")
+
+    def test_error_bulk_resolve_reopen_and_resolve_filtered(self):
+        other_shop = Shop.objects.create(name="Other Bulk Shop")
+        e1 = PlatformErrorLog.objects.create(
+            error_id="ERR-B1", shop=self.shop, error_type="ValueError", message="bad val", status_code=500, severity="high"
+        )
+        e2 = PlatformErrorLog.objects.create(
+            error_id="ERR-B2", shop=self.shop, error_type="KeyError", message="missing key", status_code=500, severity="critical"
+        )
+        e3 = PlatformErrorLog.objects.create(
+            error_id="ERR-B3", shop=other_shop, error_type="TypeError", message="wrong type", status_code=500, severity="low"
+        )
+
+        # Tenant owner cannot hit bulk endpoint
+        self.client.force_login(self.owner)
+        self.assertEqual(
+            self.client.post(
+                reverse("platform:error_bulk_action"),
+                {"bulk_action": "resolve_selected", "error_ids": [e1.pk]},
+            ).status_code,
+            403,
+        )
+
+        # Operator resolves selected e1 & e2 with note
+        self.client.force_login(self.operator)
+        res = self.client.post(reverse("platform:error_bulk_action"), {
+            "bulk_action": "resolve_selected",
+            "error_ids": [str(e1.pk), str(e2.pk)],
+            "internal_notes": "Patched upstream",
+        })
+        self.assertEqual(res.status_code, 302)
+        e1.refresh_from_db(); e2.refresh_from_db(); e3.refresh_from_db()
+        self.assertTrue(e1.is_resolved)
+        self.assertTrue(e2.is_resolved)
+        self.assertFalse(e3.is_resolved)
+        self.assertEqual(e1.internal_notes, "Patched upstream")
+        self.assertEqual(e1.resolved_by_id, self.operator.pk)
+
+        # Reopen selected e1
+        self.client.post(reverse("platform:error_bulk_action"), {
+            "bulk_action": "reopen_selected",
+            "error_ids": [str(e1.pk)],
+        })
+        e1.refresh_from_db()
+        self.assertFalse(e1.is_resolved)
+        self.assertIsNone(e1.resolved_by)
+
+        # Resolve all filtered for self.shop only (leaves e3 unresolved)
+        self.client.post(reverse("platform:error_bulk_action"), {
+            "bulk_action": "resolve_filtered",
+            "tenant": str(self.shop.pk),
+        })
+        e1.refresh_from_db(); e3.refresh_from_db()
+        self.assertTrue(e1.is_resolved)
+        self.assertFalse(e3.is_resolved)
+        self.assertTrue(PlatformAuditLog.objects.filter(action="error.bulk_resolve").exists())
+        self.assertTrue(PlatformAuditLog.objects.filter(action="error.bulk_resolve_filtered").exists())

@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -215,9 +215,24 @@ def _build_category_pie(shop, item_filter_kwargs: dict, primary_color: str = "#4
 class DashboardView(ShopRequiredMixin, TemplateView):
     template_name = "core/dashboard.html"
 
+    def dispatch(self, request, *args, **kwargs):
+        if (
+            request.user.is_authenticated
+            and getattr(request, "shop", None) is None
+            and hasattr(request.user, "is_platform_admin")
+            and request.user.is_platform_admin()
+        ):
+            return redirect("platform:overview")
+        return super().dispatch(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         shop = self.request.shop
+        from apps.accounts.models import User
+        can_view_financials = (
+            self.request.user.role in (User.Role.OWNER, User.Role.ADMIN)
+            or self.request.user.has_module_perm("reports")
+        )
         today = timezone.localdate()
         yesterday = today - timedelta(days=1)
         raw_range = self.request.GET.get("range", "hours")
@@ -324,27 +339,28 @@ class DashboardView(ShopRequiredMixin, TemplateView):
         )
 
         ctx.update({
+            "can_view_financials": can_view_financials,
             "range_mode": range_mode,
             "range_days": range_days,
             "period_label": period_label,
-            "today_sales": f"{today_agg['total']:.2f}",
-            "today_orders": today_agg["orders"],
-            "today_growth": _growth_pct(today_agg["total"], yesterday_total),
-            "period_total": f"{period_total:.2f}",
-            "period_orders": period_orders,
-            "avg_order": f"{avg_order:.2f}",
+            "today_sales": f"{today_agg['total']:.2f}" if can_view_financials else "0.00",
+            "today_orders": today_agg["orders"] if can_view_financials else 0,
+            "today_growth": _growth_pct(today_agg["total"], yesterday_total) if can_view_financials else None,
+            "period_total": f"{period_total:.2f}" if can_view_financials else "0.00",
+            "period_orders": period_orders if can_view_financials else 0,
+            "avg_order": f"{avg_order:.2f}" if can_view_financials else "0.00",
             "customers_total": customers_total,
             "customers_active": customers_active,
             "low_stock_count": low_stock_count,
             "out_of_stock_count": out_of_stock_count,
             "low_stock_items": list(low_stock_qs[:5]),
-            "top_products": top_products,
-            "top_customers": top_customers,
-            "category_pie": category_pie,
+            "top_products": top_products if can_view_financials else [],
+            "top_customers": top_customers if can_view_financials else [],
+            "category_pie": category_pie if can_view_financials else {"total": "0.00", "slices": []},
             "chart_primary": chart_primary,
             "chart_secondary": chart_secondary,
-            "recent_sales": recent_sales,
-            "chart": chart,
+            "recent_sales": recent_sales if can_view_financials else [],
+            "chart": chart if can_view_financials else {"points": [], "polyline": "", "area_path": "", "y_ticks": [], "labels": []},
         })
         return ctx
 

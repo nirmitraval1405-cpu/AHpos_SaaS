@@ -122,7 +122,7 @@ def settings_index(request, section="general"):
     shop = request.shop
     settings_obj = ShopSettings.for_shop(shop)
     sub = ShopSubscription.for_shop(shop)
-    plans = list(SubscriptionPlan.ensure_defaults())
+    plans = SubscriptionPlan.get_active_catalog()
     perms = request.user.effective_permissions()
 
     visible_sections = [
@@ -158,6 +158,8 @@ def settings_index(request, section="general"):
         for s in UserSession.objects.filter(user=request.user).order_by("-last_seen")
     ]
     login_logs = LoginHistory.objects.filter(user=request.user)[:20]
+    from apps.platform_admin.models import ImpersonationSession
+    support_sessions = ImpersonationSession.objects.filter(shop=shop).select_related("operator")[:15]
     invoices = BillingInvoice.objects.filter(shop=shop)[:20]
     backups = BackupExportLog.objects.filter(shop=shop).select_related("user")[:15]
     tickets = SupportTicket.objects.filter(shop=shop).select_related("user")[:15]
@@ -196,6 +198,8 @@ def settings_index(request, section="general"):
             "invoices": invoices,
             "sessions": sessions,
             "login_logs": login_logs,
+            "support_sessions": support_sessions,
+            "support_access_active": settings_obj.is_support_access_active(),
             "backups": backups,
             "tickets": tickets,
             "totp_uri": totp_uri,
@@ -460,6 +464,40 @@ def manage_security(request):
         user.totp_secret = ""
         user.save(update_fields=["two_factor_enabled", "totp_secret"])
         return JsonResponse({"message": "Two-factor authentication disabled.", "enabled": False})
+
+    if action == "grant_support_access":
+        require_owner(request)
+        shop = request.shop
+        settings_obj = ShopSettings.for_shop(shop)
+        try:
+            hours = int(request.POST.get("hours") or 24)
+        except ValueError:
+            hours = 24
+        allow_financials = request.POST.get("allow_financials") in ("1", "true", "on")
+        notify_email = request.POST.get("notify_email", "1") in ("1", "true", "on")
+        code = settings_obj.grant_support_access(hours=hours, allow_financials=allow_financials)
+        settings_obj.support_notify_email = notify_email
+        settings_obj.save(update_fields=["support_notify_email"])
+        return JsonResponse({
+            "message": "Temporary support access granted. Share the code with AHPOS support.",
+            "active": True,
+            "code": code,
+            "allow_financials": settings_obj.support_allow_financials,
+            "notify_email": settings_obj.support_notify_email,
+            "expires_at": timezone.localtime(settings_obj.support_access_expires_at).strftime("%d %b %Y, %I:%M %p"),
+        })
+
+    if action == "revoke_support_access":
+        require_owner(request)
+        shop = request.shop
+        settings_obj = ShopSettings.for_shop(shop)
+        settings_obj.revoke_support_access()
+        from apps.platform_admin.services import revoke_shop_impersonations
+        revoked_count = revoke_shop_impersonations(shop, actor=user, request=request)
+        return JsonResponse({
+            "message": f"Support access locked immediately ({revoked_count} active session(s) terminated).",
+            "active": False,
+        })
 
     return JsonResponse({"error": "Unknown security action."}, status=400)
 

@@ -38,6 +38,7 @@ urlpatterns = [
 
     # Monitoring, Webhooks, Audit & Platform Settings
     path("errors/", ops_views.error_list, name="errors"),
+    path("errors/bulk/", ops_views.error_bulk_action, name="error_bulk_action"),
     path("errors/<int:pk>/", ops_views.error_detail, name="error_detail"),
     path("errors/<int:pk>/resolve/", ops_views.error_resolve, name="error_resolve"),
     path("webhooks/", ops_views.webhook_list, name="webhooks"),

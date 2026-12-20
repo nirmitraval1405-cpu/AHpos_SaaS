@@ -16,9 +16,11 @@ from .views import _nav_ctx
 
 @platform_admin_required
 def support_access(request):
+    if not request.user.can_impersonate_tenants():
+        messages.error(request, "Your operator role does not permit support access or impersonation.")
     tickets = SupportTicket.objects.select_related("shop", "user").order_by("status", "-id")[:50]
     impersonations = ImpersonationSession.objects.select_related("operator", "shop", "target_user")[:40]
-    shops = Shop.objects.filter(is_active=True).order_by("name")
+    shops = Shop.objects.filter(is_active=True).select_related("settings").order_by("name")
     return render(
         request,
         "platform_admin/support.html",
@@ -27,6 +29,7 @@ def support_access(request):
             "tickets": tickets,
             "impersonations": impersonations,
             "shops": shops,
+            "can_impersonate": request.user.can_impersonate_tenants(),
             "platform_cfg": PlatformConfig.get_solo(),
         },
     )
@@ -38,9 +41,17 @@ def support_access(request):
 def impersonate_tenant(request, pk):
     shop = get_object_or_404(Shop, pk=pk)
     reason = (request.POST.get("reason") or "").strip()
+    support_code = (request.POST.get("support_code") or "").strip()
     allow_write = bool(request.POST.get("allow_write"))
     try:
-        start_impersonation(request.user, shop, reason=reason, allow_write=allow_write, request=request)
+        start_impersonation(
+            request.user,
+            shop,
+            reason=reason,
+            allow_write=allow_write,
+            support_code=support_code,
+            request=request,
+        )
     except (ValueError, PermissionError) as e:
         messages.error(request, str(e))
         return redirect("platform:tenant_detail", pk=pk)
@@ -78,10 +89,31 @@ def support_ticket_resolve(request, pk):
 
 @platform_admin_required
 def error_list(request):
-    q = (request.GET.get("q") or "").strip()
-    sev = (request.GET.get("severity") or "").strip()
-    res_status = (request.GET.get("resolved") or "").strip()
-    tenant_id = (request.GET.get("tenant") or "").strip()
+    qs, filters = _filtered_errors_qs(request)
+    unresolved_count = qs.filter(is_resolved=False).count()
+    page_obj = Paginator(qs, 25).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "platform_admin/errors.html",
+        {
+            **_nav_ctx(request, "errors"),
+            "page_obj": page_obj,
+            "unresolved_count": unresolved_count,
+            "q": filters["q"],
+            "severity": filters["severity"],
+            "resolved": filters["resolved"],
+            "tenant_id": filters["tenant_id"],
+            "shops": Shop.objects.order_by("name"),
+        },
+    )
+
+
+def _filtered_errors_qs(request, source=None):
+    params = source if source is not None else request.GET
+    q = (params.get("q") or "").strip()
+    sev = (params.get("severity") or "").strip()
+    res_status = (params.get("resolved") or "").strip()
+    tenant_id = (params.get("tenant") or "").strip()
 
     qs = PlatformErrorLog.objects.select_related("shop", "resolved_by").order_by("-created_at", "-id")
     if q:
@@ -94,21 +126,79 @@ def error_list(request):
         qs = qs.filter(is_resolved=False)
     if tenant_id.isdigit():
         qs = qs.filter(shop_id=int(tenant_id))
+    return qs, {"q": q, "severity": sev, "resolved": res_status, "tenant_id": tenant_id}
 
-    page_obj = Paginator(qs, 25).get_page(request.GET.get("page"))
-    return render(
-        request,
-        "platform_admin/errors.html",
-        {
-            **_nav_ctx(request, "errors"),
-            "page_obj": page_obj,
-            "q": q,
-            "severity": sev,
-            "resolved": res_status,
-            "tenant_id": tenant_id,
-            "shops": Shop.objects.order_by("name"),
-        },
-    )
+
+@platform_admin_required
+@require_POST
+def error_bulk_action(request):
+    action = (request.POST.get("bulk_action") or "").strip()
+    notes = (request.POST.get("internal_notes") or "").strip()
+    raw_ids = [int(i) for i in request.POST.getlist("error_ids") if str(i).isdigit()]
+    now = timezone.now()
+
+    if action == "resolve_filtered":
+        qs, filters = _filtered_errors_qs(request, source=request.POST)
+        target_qs = qs.filter(is_resolved=False)
+        update_kwargs = {"is_resolved": True, "resolved_by": request.user, "resolved_at": now}
+        if notes:
+            update_kwargs["internal_notes"] = notes
+        count = target_qs.update(**update_kwargs)
+        log_platform_audit(
+            request.user,
+            action="error.bulk_resolve_filtered",
+            target_type="PlatformErrorLog",
+            target_label=f"{count} errors",
+            after_data={"count": count, "filters": filters},
+            reason=notes or "Bulk resolved filtered unresolved errors",
+            request=request,
+        )
+        messages.success(request, f"Marked {count} unresolved error(s) as resolved.")
+    elif action in ("resolve_selected", "reopen_selected"):
+        if not raw_ids:
+            messages.error(request, "Select at least one error log first.")
+        else:
+            target_qs = PlatformErrorLog.objects.filter(pk__in=raw_ids)
+            mark_resolved = action == "resolve_selected"
+            update_kwargs = {
+                "is_resolved": mark_resolved,
+                "resolved_by": request.user if mark_resolved else None,
+                "resolved_at": now if mark_resolved else None,
+            }
+            if notes and mark_resolved:
+                update_kwargs["internal_notes"] = notes
+            count = target_qs.update(**update_kwargs)
+            log_platform_audit(
+                request.user,
+                action="error.bulk_resolve" if mark_resolved else "error.bulk_reopen",
+                target_type="PlatformErrorLog",
+                target_label=f"{count} errors",
+                after_data={"count": count, "ids": raw_ids[:50]},
+                reason=notes or f"Bulk {action}",
+                request=request,
+            )
+            messages.success(
+                request,
+                f"{'Resolved' if mark_resolved else 'Reopened'} {count} selected error(s).",
+            )
+    else:
+        messages.error(request, "Unknown bulk action.")
+
+    from urllib.parse import urlencode
+    qs_params = {
+        k: v
+        for k, v in (
+            ("q", (request.POST.get("q") or "").strip()),
+            ("severity", (request.POST.get("severity") or "").strip()),
+            ("resolved", (request.POST.get("resolved") or "").strip()),
+            ("tenant", (request.POST.get("tenant") or "").strip()),
+        )
+        if v
+    }
+    url = redirect("platform:errors").url
+    if qs_params:
+        url = f"{url}?{urlencode(qs_params)}"
+    return redirect(url)
 
 
 @platform_admin_required

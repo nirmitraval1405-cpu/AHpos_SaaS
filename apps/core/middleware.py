@@ -28,27 +28,65 @@ class TenantMiddleware:
             from apps.platform_admin.services import exit_impersonation
 
             imp = ImpersonationSession.objects.select_related("shop", "operator").filter(token=imp_token).first()
-            if imp is None or not imp.is_currently_active:
+            imp_shop_cfg = ShopSettings.for_shop(imp.shop) if imp is not None else None
+            if imp is None or not imp.is_currently_active or not imp_shop_cfg.is_support_access_active():
                 exit_impersonation(request)
                 user = getattr(request, "user", None)
                 is_auth = bool(user and user.is_authenticated)
                 request.shop = user.shop if is_auth else None
             else:
                 request.impersonation_session = imp
-                if (
-                    request.method not in ("GET", "HEAD", "OPTIONS")
-                    and not path.startswith("/platform/support/exit/")
-                    and not path.startswith("/accounts/logout/")
-                ):
-                    if not imp.allow_write:
-                        msg = "Read-only support impersonation active: modifications are disabled."
+                bypass = path.startswith("/platform/support/exit/") or path.startswith("/accounts/logout/")
+                if not bypass:
+                    def _deny_imp(msg, blocked_tag):
+                        logs = list(imp.actions_log or [])
+                        logs.append({
+                            "at": timezone.now().isoformat(),
+                            "method": request.method,
+                            "path": path[:180],
+                            "blocked": blocked_tag,
+                        })
+                        imp.actions_log = logs[-100:]
+                        imp.save(update_fields=["actions_log"])
                         if "application/json" in (request.META.get("HTTP_ACCEPT") or "") or request.headers.get("X-Requested-With") == "XMLHttpRequest":
                             return JsonResponse({"error": msg}, status=403)
                         return HttpResponseForbidden(msg)
-                    logs = list(imp.actions_log or [])
-                    logs.append({"at": timezone.now().isoformat(), "method": request.method, "path": path[:180]})
-                    imp.actions_log = logs[-50:]
-                    imp.save(update_fields=["actions_log"])
+
+                    is_export = (
+                        "/backup/export/" in path
+                        or "/ledger/export/" in path
+                        or "/audit/export/" in path
+                        or "/labels/pdf/" in path
+                        or request.GET.get("export") in ("csv", "json", "pdf")
+                    )
+                    if is_export:
+                        return _deny_imp(
+                            "Data exports and backups are disabled during support impersonation to protect client data.",
+                            "export",
+                        )
+
+                    if not imp_shop_cfg.support_allow_financials and (
+                        path.startswith("/reports/")
+                        or path.startswith("/payables/")
+                        or path.startswith("/cash/audit/")
+                    ):
+                        return _deny_imp(
+                            "Financial reports are hidden during this support session unless enabled by the store owner in Settings → Security.",
+                            "financials_restricted",
+                        )
+
+                    if request.method not in ("GET", "HEAD", "OPTIONS") and not imp.allow_write:
+                        return _deny_imp(
+                            "Read-only support impersonation active: modifications are disabled.",
+                            "write_blocked",
+                        )
+
+                    # Audit page views & permitted actions during support impersonation
+                    if not path.startswith("/static/"):
+                        logs = list(imp.actions_log or [])
+                        logs.append({"at": timezone.now().isoformat(), "method": request.method, "path": path[:180]})
+                        imp.actions_log = logs[-100:]
+                        imp.save(update_fields=["actions_log"])
 
         if (
             request.shop is not None

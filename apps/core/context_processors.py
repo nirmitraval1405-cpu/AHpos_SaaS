@@ -30,10 +30,77 @@ INVENTORY_CHILDREN = [
     ("Barcode & Price Tags", "barcode_labels", "barcode_view", ""),
 ]
 
+LIGHTWEIGHT_URL_NAMES = frozenset({
+    "pos_lookup",
+    "global_search",
+    "global_store_switch",
+    "checkout",
+    "sale_note",
+    "sale_email",
+    "sale_void",
+    "label_barcode_svg",
+    "barcode_generate",
+    "label_generate_barcodes",
+    "label_update_barcode",
+    "label_save_template",
+    "label_export_pdf",
+    "transfer_store_stock",
+    "supplier_ledger_export",
+    "supplier_ledger_adjust",
+    "purchase_return_approve",
+    "purchase_toggle_lock",
+    "cash_export_csv",
+    "cash_export_pdf",
+    "settings_save_general",
+    "settings_save_account",
+    "settings_change_password",
+    "settings_save_notifications",
+    "settings_save_integrations",
+    "settings_rotate_keys",
+    "settings_manage_user",
+    "settings_security",
+    "settings_billing",
+    "settings_export",
+    "settings_restore",
+    "settings_support",
+    "store_settings_save_section",
+    "store_settings_reset_section",
+    "store_settings_switch",
+    "store_settings_branch_create",
+    "customers_code_generate",
+    "suppliers_code_generate",
+})
+
+# Views whose HX-Request returns a fragment without base.html navigation.
+HTMX_PARTIAL_URL_NAMES = frozenset({
+    "products",
+})
+
+
+def _should_skip_navigation(request) -> bool:
+    if getattr(request, "skip_nav_context", False):
+        return True
+    rm = getattr(request, "resolver_match", None)
+    if rm is None:
+        return False
+    if rm.app_name == "platform":
+        return True
+    url_name = rm.url_name or ""
+    if url_name in LIGHTWEIGHT_URL_NAMES:
+        return True
+    if (
+        url_name in HTMX_PARTIAL_URL_NAMES
+        and request.headers.get("HX-Request")
+        and not request.headers.get("HX-Boosted")
+    ):
+        return True
+    return False
+
 
 def navigation(request):
-    if not request.user.is_authenticated:
+    if not request.user.is_authenticated or _should_skip_navigation(request):
         return {}
+
     current = request.resolver_match.url_name if request.resolver_match else None
     if current == "report_detail":
         active_group = "reports"
@@ -48,58 +115,66 @@ def navigation(request):
         active_group = current
 
     perms = request.user.effective_permissions()
+    shop = getattr(request, "shop", None)
     shop_settings = getattr(request, "shop_settings", None)
     active_store = getattr(request, "active_store", None)
     store_settings = getattr(request, "store_settings", None)
 
-    if getattr(request, "shop", None) is not None:
+    if shop is not None:
         if shop_settings is None:
-            shop_settings = ShopSettings.for_shop(request.shop)
+            shop_settings = ShopSettings.for_shop(shop)
         if active_store is None:
-            active_store = Store.for_shop(request.shop)
+            active_store = Store.for_shop(shop)
         if store_settings is None:
             store_settings = StoreSettings.for_store(active_store)
 
-    can_switch = request.user.can_access_all_branches() if request.user.is_authenticated else False
-    alerts = build_in_app_alerts(request.shop, shop_settings, store=active_store) if (getattr(request, "shop", None) and shop_settings) else []
-    if getattr(request, "shop", None):
+    can_switch = request.user.can_access_all_branches()
+    # POS terminal has a standalone header without global sidebar nav or bell alerts.
+    is_pos_terminal = current == "pos"
+    alerts = (
+        build_in_app_alerts(shop, shop_settings, store=active_store)
+        if (not is_pos_terminal and shop is not None and shop_settings is not None)
+        else []
+    )
+    if shop is not None:
         if can_switch:
-            shop_stores = list(Store.objects.filter(shop=request.shop, is_active=True))
+            shop_stores = list(Store.objects.filter(shop=shop, is_active=True))
         else:
             shop_stores = [active_store] if active_store else []
     else:
         shop_stores = []
 
-    inv_items = []
-    for label, name, mod, qs in INVENTORY_CHILDREN:
-        if mod and not perms.get(mod):
-            continue
-        inv_items.append({
-            "label": label,
-            "url": reverse(name) + qs,
-            "active": name == active_group and (not qs or request.GET.get("tab") == "low"),
-        })
-
     nav_items = []
-    for label, icon, name, mod, qs in NAV:
-        if mod is not None and not perms.get(mod):
-            continue
-        item = {
-            "label": label,
-            "icon": icon,
-            "url": (reverse(name) + qs) if name else "#",
-            "active": name is not None and name == active_group,
-            "children": [],
-        }
-        nav_items.append(item)
-        if label == "Products" and inv_items:
-            nav_items.append({
-                "label": "Inventory",
-                "icon": "boxes",
-                "url": reverse("products"),
-                "active": active_group in ("barcode_labels", "category_add", "brands", "transfer_list", "transfer_create", "transfer_detail"),
-                "children": inv_items,
+    if not is_pos_terminal:
+        inv_items = []
+        for label, name, mod, qs in INVENTORY_CHILDREN:
+            if mod and not perms.get(mod):
+                continue
+            inv_items.append({
+                "label": label,
+                "url": reverse(name) + qs,
+                "active": name == active_group and (not qs or request.GET.get("tab") == "low"),
             })
+
+        for label, icon, name, mod, qs in NAV:
+            if mod is not None and not perms.get(mod):
+                continue
+            item = {
+                "label": label,
+                "icon": icon,
+                "url": (reverse(name) + qs) if name else "#",
+                "active": name is not None and name == active_group,
+                "children": [],
+            }
+            nav_items.append(item)
+            if label == "Products" and inv_items:
+                nav_items.append({
+                    "label": "Inventory",
+                    "icon": "boxes",
+                    "url": reverse("products"),
+                    "active": active_group in ("barcode_labels", "category_add", "brands", "transfer_list", "transfer_create", "transfer_detail"),
+                    "children": inv_items,
+                })
 
     return {
         "nav_items": nav_items,

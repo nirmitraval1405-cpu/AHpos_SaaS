@@ -11,6 +11,7 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
+      {% if can_view_financials %}
       <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold">
         <a href="?range=hours"
            class="rounded-lg px-3 py-1.5 transition {% if range_mode == 'hours' %}bg-brand-600 text-white{% else %}text-slate-600 hover:text-slate-900{% endif %}">
@@ -25,6 +26,7 @@
           Last 30 Days
         </a>
       </div>
+      {% endif %}
       <a href="{% url 'pos' %}"
          class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">
         <i data-lucide="monitor" class="h-4 w-4"></i>
@@ -35,6 +37,7 @@
 
   <!-- 4 Live KPI Cards -->
   <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {% if can_view_financials %}
     <a href="{% url 'sales' %}" class="block rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-brand-500">
       <div class="flex items-start justify-between">
         <div>
@@ -68,6 +71,7 @@
       </div>
       <p class="mt-2 text-xs text-slate-500">Avg order: <span class="font-semibold text-slate-700">₹{{ avg_order }}</span></p>
     </a>
+    {% endif %}
 
     <a href="{% url 'customers' %}" class="block rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-brand-500">
       <div class="flex items-start justify-between">
@@ -103,6 +107,7 @@
     </a>
   </div>
 
+  {% if can_view_financials %}
   <!-- Row 2: Sales Overview (Hourly / Period) & Sales by Category Pie Chart -->
   <div class="grid gap-5 lg:grid-cols-12">
 
@@ -203,11 +208,12 @@
       {% endif %}
     </section>
   </div>
+  {% endif %}
 
-  <!-- Row 3: Top Selling List, Top Customers & Low Stock Warning -->
+  <!-- Row 3: Operational Cards -->
   <div class="grid gap-5 lg:grid-cols-12">
 
-    {% if store_settings.dashboard_show_top_products %}
+    {% if can_view_financials and store_settings.dashboard_show_top_products %}
     <!-- Top Selling Products -->
     <section class="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-4">
       <div class="flex items-center justify-between">
@@ -239,6 +245,7 @@
     </section>
     {% endif %}
 
+  {% if can_view_financials %}
     <!-- Top Customers -->
     <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white {% if store_settings.dashboard_show_top_products %}lg:col-span-4{% else %}lg:col-span-6{% endif %}">
       <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
@@ -263,9 +270,10 @@
         {% endfor %}
       </div>
     </section>
+    {% endif %}
 
     <!-- Low Stock Warning -->
-    <section class="overflow-hidden rounded-2xl border {% if low_stock_count %}border-amber-200{% else %}border-slate-200{% endif %} bg-white {% if store_settings.dashboard_show_top_products %}lg:col-span-4{% else %}lg:col-span-6{% endif %}">
+    <section class="overflow-hidden rounded-2xl border {% if low_stock_count %}border-amber-200{% else %}border-slate-200{% endif %} bg-white {% if not can_view_financials %}lg:col-span-12{% elif store_settings.dashboard_show_top_products %}lg:col-span-4{% else %}lg:col-span-6{% endif %}">
       <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 {% if low_stock_count %}bg-amber-50/50{% endif %}">
         <div class="flex items-center gap-2">
           <i data-lucide="alert-triangle" class="h-4 w-4 {% if low_stock_count %}text-amber-600{% else %}text-slate-400{% endif %}"></i>
@@ -299,6 +307,7 @@
 
   </div>
 
+  {% if can_view_financials %}
   <!-- Row 4: Recent Sales -->
   <div class="grid gap-5">
     <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -342,5 +351,6 @@
       </div>
     </section>
   </div>
+  {% endif %}
 </div>
 {% endblock %}

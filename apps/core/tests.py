@@ -197,3 +197,211 @@ class DashboardTests(TestCase):
         receive_transfer(self.shop, trf.pk, self.user)
         self.client.post(reverse("global_store_switch"), {"store_id": rajkot.pk})
         self.assertContains(self.client.get(reverse("products")), "Crystal Clear Resin")
+
+
+class ContextProcessorOptimizationTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        from apps.settings_app.models import ShopSettings, ShopSubscription, SubscriptionPlan
+        from apps.tenants.models import Store
+
+        cache.clear()
+        SubscriptionPlan.ensure_defaults()
+        self.shop_a = Shop.objects.create(name="Shop Alpha")
+        self.store_a1 = Store.for_shop(self.shop_a)
+        self.store_a2 = Store.objects.create(shop=self.shop_a, name="Alpha Branch 2", code="AB2", is_main=False)
+        self.shop_b = Shop.objects.create(name="Shop Beta")
+        self.store_b1 = Store.for_shop(self.shop_b)
+
+        self.owner_a = User.objects.create_user(
+            username="owner_a", password="Password123!", shop=self.shop_a, role=User.Role.OWNER
+        )
+        self.owner_b = User.objects.create_user(
+            username="owner_b", password="Password123!", shop=self.shop_b, role=User.Role.OWNER
+        )
+
+        ShopSubscription.for_shop(self.shop_a)
+        ShopSubscription.for_shop(self.shop_b)
+
+        for shop in (self.shop_a, self.shop_b):
+            ss = ShopSettings.for_shop(shop)
+            ss.notify_in_app = True
+            ss.notify_low_stock = True
+            ss.notify_new_order = True
+            ss.notify_subscription = True
+            ss.save()
+
+        self.prod_a = Product.objects.create(
+            shop=self.shop_a, store=self.store_a1, name="Alpha Resin", sku="AL-1",
+            barcode="89010010", sell_price="100.00", reorder_level=5,
+        )
+        StockMovement.objects.create(shop=self.shop_a, store=self.store_a1, product=self.prod_a, qty=2, kind="opening")
+
+        self.prod_b = Product.objects.create(
+            shop=self.shop_b, store=self.store_b1, name="Beta Paint", sku="BT-1",
+            barcode="89020020", sell_price="200.00", reorder_level=5,
+        )
+        StockMovement.objects.create(shop=self.shop_b, store=self.store_b1, product=self.prod_b, qty=20, kind="opening")
+
+    def test_plan_catalog_caching_and_invalidation(self):
+        from django.core.cache import cache
+        from apps.settings_app.models import PLANS_CATALOG_CACHE_KEY, ShopSubscription, SubscriptionPlan
+
+        cache.delete(PLANS_CATALOG_CACHE_KEY)
+        # First read populates cache
+        with self.assertNumQueries(1):
+            plans = SubscriptionPlan.get_active_catalog()
+        self.assertGreaterEqual(len(plans), 3)
+
+        # Repeated catalog reads hit cache with 0 DB queries
+        with self.assertNumQueries(0):
+            cached_plans = SubscriptionPlan.get_active_catalog()
+        self.assertEqual([p.code for p in cached_plans], [p.code for p in plans])
+
+        # ShopSubscription.for_shop skips ensure_defaults on existing shops (1 query total)
+        with self.assertNumQueries(1):
+            sub = ShopSubscription.for_shop(self.shop_a)
+        self.assertEqual(sub.shop_id, self.shop_a.pk)
+
+        # Creating or updating a plan invalidates cache and reflects changes immediately
+        enterprise = SubscriptionPlan.objects.create(
+            code="enterprise",
+            name="Enterprise",
+            monthly_price="4999.00",
+            yearly_price="49990.00",
+            max_users=250,
+            max_products=100000,
+            max_stores=50,
+            sort_order=4,
+        )
+        self.assertIsNone(cache.get(PLANS_CATALOG_CACHE_KEY))
+        refreshed = SubscriptionPlan.get_active_catalog()
+        self.assertIn("enterprise", [p.code for p in refreshed])
+
+        enterprise.name = "Enterprise Plus"
+        enterprise.save()
+        self.assertIsNone(cache.get(PLANS_CATALOG_CACHE_KEY))
+        self.assertIn("Enterprise Plus", [p.name for p in SubscriptionPlan.get_active_catalog()])
+
+        enterprise.delete()
+        self.assertNotIn("enterprise", [p.code for p in SubscriptionPlan.get_active_catalog()])
+
+    def test_in_app_alerts_caching_tenant_branch_isolation_and_stock_invalidation(self):
+        from django.core.cache import cache
+        from apps.settings_app.models import ShopSettings
+        from apps.settings_app.services import build_in_app_alerts
+
+        ss_a = ShopSettings.for_shop(self.shop_a)
+        ss_b = ShopSettings.for_shop(self.shop_b)
+
+        # First call builds & caches Shop A Branch 1 alerts (contains Alpha Resin low stock)
+        alerts_a1 = build_in_app_alerts(self.shop_a, ss_a, store=self.store_a1)
+        self.assertTrue(any("Alpha Resin" in a["detail"] for a in alerts_a1))
+
+        # Second call within 60s uses 0 DB queries
+        with self.assertNumQueries(0):
+            cached_a1 = build_in_app_alerts(self.shop_a, ss_a, store=self.store_a1)
+        self.assertEqual(cached_a1, alerts_a1)
+
+        # Different branch on Shop A has isolated alerts (store_a2 has no low stock products)
+        alerts_a2 = build_in_app_alerts(self.shop_a, ss_a, store=self.store_a2)
+        self.assertEqual(alerts_a2, [])
+
+        # Shop B alerts are completely isolated from Shop A
+        alerts_b = build_in_app_alerts(self.shop_b, ss_b, store=self.store_b1)
+        self.assertEqual(alerts_b, [])
+
+        # Cache expiration triggers fresh recalculation
+        cache.clear()
+        alerts_after_expire = build_in_app_alerts(self.shop_a, ss_a, store=self.store_a1)
+        self.assertTrue(any("Alpha Resin" in a["detail"] for a in alerts_after_expire))
+
+        # Stock replenishment immediately invalidates alert accurately, and bulk writes do not thrash cache
+        StockMovement.objects.create(shop=self.shop_a, store=self.store_a1, product=self.prod_a, qty=10, kind="purchase")
+        StockMovement.objects.create(shop=self.shop_a, store=self.store_a1, product=self.prod_a, qty=1, kind="adjustment")
+        alerts_replenished = build_in_app_alerts(self.shop_a, ss_a, store=self.store_a1)
+        self.assertEqual(alerts_replenished, [])
+
+    def test_routes_lightweight_htmx_and_full_html_context(self):
+        self.client.force_login(self.owner_a)
+
+        # Full HTML pages retain nav_items, alerts, and shop/store settings
+        dash = self.client.get(reverse("dashboard"))
+        self.assertEqual(dash.status_code, 200)
+        self.assertTrue(len(dash.context["nav_items"]) > 0)
+        self.assertTrue(any("Alpha Resin" in a["detail"] for a in dash.context["in_app_alerts"]))
+
+        # Repeated dashboard hit executes 0 StockMovement/SubscriptionPlan queries via alert caching
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as ctx:
+            dash2 = self.client.get(reverse("dashboard"))
+        self.assertEqual(dash2.status_code, 200)
+        sqls = [q["sql"] for q in ctx]
+        self.assertFalse(any("settings_app_subscriptionplan" in s for s in sqls))
+
+        # Targeted HTMX partial on /products/ returns partial fragment cleanly & skips nav context
+        htmx_res = self.client.get(reverse("products") + "?q=Alpha", HTTP_HX_REQUEST="true")
+        self.assertEqual(htmx_res.status_code, 200)
+        self.assertContains(htmx_res, "Alpha Resin")
+        self.assertNotIn("nav_items", htmx_res.context)
+
+        # Boosted HTMX request still receives full navigation context
+        boosted_res = self.client.get(reverse("products"), HTTP_HX_REQUEST="true", HTTP_HX_BOOSTED="true")
+        self.assertEqual(boosted_res.status_code, 200)
+        self.assertIn("nav_items", boosted_res.context)
+        self.assertTrue(len(boosted_res.context["nav_items"]) > 0)
+
+        # Lightweight POS lookup & Barcode SVG endpoints work cleanly with zero nav/plan queries
+        with CaptureQueriesContext(connection) as lookup_ctx:
+            lookup = self.client.get(reverse("pos_lookup") + "?q=Alpha")
+        self.assertEqual(lookup.status_code, 200)
+        self.assertEqual(len(lookup.json()["products"]), 1)
+        self.assertFalse(any("settings_app_subscriptionplan" in q["sql"] for q in lookup_ctx))
+
+        svg_res = self.client.get(reverse("label_barcode_svg") + "?code=89010010&type=code128")
+        self.assertEqual(svg_res.status_code, 200)
+        self.assertIn("<svg", svg_res.json()["svg"])
+
+        barcode_page = self.client.get(reverse("product_barcode", args=[self.prod_a.pk]))
+        self.assertEqual(barcode_page.status_code, 200)
+        self.assertContains(barcode_page, "Alpha Resin")
+
+    def test_platform_admin_root_redirects_and_403_template_renders(self):
+        plat_admin = User.objects.create_superuser(
+            username="plat_root", password="Password123!", email="plat@example.com",
+            shop=None, role=User.Role.ADMIN, is_platform_operator=True,
+        )
+        self.client.force_login(plat_admin)
+        root_res = self.client.get(reverse("dashboard"))
+        self.assertRedirects(root_res, reverse("platform:overview"), fetch_redirect_response=False)
+
+        # Visiting a store-only view without a shop shows the styled 403 page
+        pos_res = self.client.get(reverse("pos"))
+        self.assertEqual(pos_res.status_code, 403)
+        self.assertContains(pos_res, "No shop linked to this account.", status_code=403)
+        self.assertContains(pos_res, "Open Platform Admin", status_code=403)
+
+    def test_cashier_dashboard_hides_store_financials(self):
+        cashier = User.objects.create_user(
+            username="priv_cashier", password="Password123!", shop=self.shop_a, store=self.store_a1, role=User.Role.CASHIER
+        )
+        create_sale(
+            self.shop_a,
+            self.owner_a,
+            {
+                "key": str(uuid.uuid4()),
+                "items": [{"product": self.prod_a.pk, "qty": 1}],
+                "payments": [{"mode": "cash", "amount": "100.00"}],
+            },
+            store=self.store_a1,
+        )
+        self.client.force_login(cashier)
+        res = self.client.get(reverse("dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.context["can_view_financials"])
+        self.assertNotContains(res, "Today's Sales")
+        self.assertNotContains(res, "Sales Overview")
+        self.assertNotContains(res, "Top Customers")
+        self.assertContains(res, "Open POS")
+

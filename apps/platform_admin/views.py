@@ -16,7 +16,7 @@ from apps.accounts.models import User
 from apps.catalog.models import Product
 from apps.sales.models import Sale
 from apps.settings_app.entitlements import FEATURE_DESCRIPTIONS, effective_plan_and_limits
-from apps.settings_app.models import BillingInvoice, ShopSubscription, SubscriptionPlan, SupportTicket
+from apps.settings_app.models import BillingInvoice, ShopSettings, ShopSubscription, SubscriptionPlan, SupportTicket
 from apps.tenants.models import Shop, Store
 from .models import PlatformAuditLog, PlatformConfig, PlatformErrorLog, SubscriptionOverride, WebhookEventLog
 from .permissions import platform_admin_required, rate_limit_sensitive
@@ -248,6 +248,7 @@ def tenant_detail(request, pk):
         {
             **_nav_ctx(request, "tenants"),
             "tenant": shop,
+            "tenant_settings": ShopSettings.for_shop(shop),
             "owner_user": owner_user,
             "sub": sub,
             "eff": eff,
@@ -476,7 +477,7 @@ def tenant_trial_action(request, pk):
 
 @platform_admin_required
 def plan_list(request):
-    SubscriptionPlan.ensure_defaults()
+    SubscriptionPlan.get_active_catalog()
     plans = SubscriptionPlan.objects.annotate(tenant_count=Count("shopsubscription")).order_by("sort_order", "monthly_price")
     return render(
         request,

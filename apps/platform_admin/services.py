@@ -1,10 +1,13 @@
 from datetime import date, timedelta
 from decimal import Decimal
 import json
+import secrets
 import traceback
 from urllib import error as urlerror, request as urlrequest
 
+from django.conf import settings
 from django.contrib.auth import login
+from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce, TruncDate, TruncMonth
@@ -482,19 +485,54 @@ def update_tenant_trial(
     return sub
 
 
+def _notify_impersonation_email(shop: Shop, operator: User, reason: str, expires_at):
+    owner = User.objects.filter(shop=shop, role=User.Role.OWNER, is_active=True).exclude(email="").first()
+    recipient = shop.email or (owner.email if owner else "")
+    if not recipient:
+        return
+    try:
+        send_mail(
+            subject=f"[AHPOS Security Alert] Support access started for {shop.name}",
+            message=(
+                f"Hello,\n\n"
+                f"AHPOS support operator '{operator.username}' started a time-limited support session "
+                f"for your store '{shop.name}'.\n"
+                f"Reason: {reason}\n"
+                f"Expires at: {timezone.localtime(expires_at).strftime('%d %b %Y, %I:%M %p')}\n\n"
+                f"You can revoke support access immediately anytime from Settings -> Security.\n"
+            ),
+            from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "security@ahpos.local"),
+            recipient_list=[recipient],
+            fail_silently=True,
+        )
+    except Exception:
+        pass
+
+
 def start_impersonation(
     operator: User,
     shop: Shop,
     *,
     reason: str,
     allow_write: bool = False,
+    support_code: str = "",
     request=None,
 ) -> ImpersonationSession:
-    if not operator.is_platform_admin():
-        raise PermissionError("Only platform operators may impersonate tenants.")
+    if not operator.can_impersonate_tenants():
+        raise PermissionError("Your operator role does not permit tenant support access.")
     clean_reason = (reason or "").strip()
     if not clean_reason:
         raise ValueError("A support reason is required to impersonate a tenant.")
+
+    shop_cfg = ShopSettings.for_shop(shop)
+    if not shop_cfg.is_support_access_active():
+        raise PermissionError(
+            "Tenant has not granted active Support Access. Ask the business owner to enable temporary support access in Settings → Security."
+        )
+    expected_code = (shop_cfg.support_access_code or "").strip().upper()
+    provided_code = (support_code or "").strip().upper()
+    if not expected_code or not secrets.compare_digest(provided_code, expected_code):
+        raise PermissionError("Invalid Support Approval Code. Obtain the code from the business owner's Settings → Security.")
 
     target_user = (
         User.objects.filter(shop=shop, is_active=True, is_platform_operator=False)
@@ -523,10 +561,18 @@ def start_impersonation(
         target_type="Shop",
         target_id=shop.pk,
         target_label=shop.name,
-        after_data={"target_user": target_user.username, "allow_write": effective_write, "expires_at": str(imp.expires_at)},
+        after_data={
+            "target_user": target_user.username,
+            "allow_write": effective_write,
+            "allow_financials": shop_cfg.support_allow_financials,
+            "expires_at": str(imp.expires_at),
+        },
         reason=clean_reason,
         request=request,
     )
+    if shop_cfg.support_notify_email:
+        _notify_impersonation_email(shop, operator, clean_reason, imp.expires_at)
+
     if request is not None:
         request.session["platform_operator_id"] = operator.pk
         request.session["impersonation_token"] = imp.token
@@ -534,6 +580,24 @@ def start_impersonation(
         request.session["platform_operator_id"] = operator.pk
         request.session["impersonation_token"] = imp.token
     return imp
+
+
+def revoke_shop_impersonations(shop: Shop, actor: User | None = None, *, request=None) -> int:
+    now = timezone.now()
+    open_qs = ImpersonationSession.objects.filter(shop=shop, ended_at__isnull=True)
+    count = open_qs.update(ended_at=now)
+    if count and actor is not None:
+        log_platform_audit(
+            actor,
+            action="impersonation.revoked_by_tenant",
+            target_type="Shop",
+            target_id=shop.pk,
+            target_label=shop.name,
+            after_data={"revoked_sessions": count},
+            reason="Revoked by business owner in Settings → Security",
+            request=request,
+        )
+    return count
 
 
 def exit_impersonation(request) -> User | None:

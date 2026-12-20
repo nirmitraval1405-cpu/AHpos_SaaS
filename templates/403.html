@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>403 Forbidden · AH POS</title>
+  <link rel="stylesheet" href="/static/css/output.css">
+</head>
+<body class="flex min-h-full items-center justify-center bg-slate-50 px-4 py-12 text-slate-900">
+  <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+    <div class="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-sm font-bold text-rose-600">
+      403
+    </div>
+    <h1 class="mt-4 text-xl font-bold text-slate-900">Access Forbidden</h1>
+    <p class="mt-2 text-sm text-slate-600">
+      {{ exception|default:"You do not have permission to access this page with your current account." }}
+    </p>
+    {% if request.user.is_authenticated %}
+      <p class="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
+        Signed in as <strong class="text-slate-800">{{ request.user.username }}</strong>
+        ({{ request.user.role_label|default:request.user.role }}{% if not request.shop %} · No store linked{% endif %}).
+      </p>
+    {% endif %}
+    <div class="mt-6 flex flex-wrap items-center gap-2.5">
+      {% if is_platform_admin and not request.shop %}
+        <a href="{% url 'platform:overview' %}"
+           class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+          Open Platform Admin
+        </a>
+      {% else %}
+        <a href="{% url 'dashboard' %}"
+           class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+          Go to Dashboard
+        </a>
+      {% endif %}
+      {% if request.user.is_authenticated %}
+        <form method="post" action="{% url 'accounts:logout' %}">
+          {% csrf_token %}
+          <button type="submit"
+                  class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            Sign out &amp; Switch Account
+          </button>
+        </form>
+      {% else %}
+        <a href="{% url 'accounts:login' %}"
+           class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          Sign in
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>
