@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from apps.catalog.views import require_shop
+from apps.settings_app.doc_services import render_customer_whatsapp_message
 from apps.settings_app.models import StoreSettings
 from apps.tenants.models import Store
 from .forms import build_party_form
@@ -101,15 +102,23 @@ def customers_due(request):
     qs = Customer.objects.filter(sq, shop=request.shop, credit_balance__gt=0)
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(phone__icontains=q) | Q(code__icontains=q))
-    customers = qs.annotate(
-        open_bills=Count("sale", filter=Q(sale__is_void=False, sale__due_amount__gt=0))
-    ).order_by("-credit_balance", "name")
+    customers = list(
+        qs.annotate(
+            open_bills=Count("sale", filter=Q(sale__is_void=False, sale__due_amount__gt=0))
+        ).order_by("-credit_balance", "name")
+    )
+    for c in customers:
+        _, c.wa_due_url = render_customer_whatsapp_message(
+            c, shop=request.shop, store=store, category="due_reminder"
+        )
     total_due = qs.aggregate(t=Sum("credit_balance"))["t"] or Decimal("0.00")
     recent_payments = (
         CustomerCreditLedger.objects.filter(sq, shop=request.shop, entry_type=CustomerCreditLedger.EntryType.PAYMENT)
         .select_related("customer", "created_by")
         .order_by("-created_at", "-id")[:15]
     )
+    last_wa_payment_url = request.session.pop("last_wa_payment_url", "")
+    last_wa_payment_name = request.session.pop("last_wa_payment_name", "")
     return render(
         request,
         "parties/due_list.html",
@@ -119,6 +128,8 @@ def customers_due(request):
             "q": q,
             "payment_modes": _collect_modes(request),
             "recent_payments": recent_payments,
+            "last_wa_payment_url": last_wa_payment_url,
+            "last_wa_payment_name": last_wa_payment_name,
         },
     )
 
@@ -152,6 +163,12 @@ def customer_statement(request, pk):
         if customer.credit_limit is not None
         else None
     )
+    store = getattr(request, "active_store", None) or Store.for_shop(request.shop)
+    _, wa_due_url = render_customer_whatsapp_message(
+        customer, shop=request.shop, store=store, category="due_reminder"
+    )
+    last_wa_payment_url = request.session.pop("last_wa_payment_url", "")
+    last_wa_payment_name = request.session.pop("last_wa_payment_name", "")
     return render(
         request,
         "parties/statement.html",
@@ -165,6 +182,9 @@ def customer_statement(request, pk):
             "payment_modes": _collect_modes(request),
             "from_date": from_date,
             "to_date": to_date,
+            "wa_due_url": wa_due_url,
+            "last_wa_payment_url": last_wa_payment_url,
+            "last_wa_payment_name": last_wa_payment_name,
         },
     )
 
@@ -173,19 +193,32 @@ def customer_statement(request, pk):
 @require_POST
 def customer_collect_due(request, pk):
     require_shop(request, module="customers")
-    get_object_or_404(Customer, pk=pk, shop=request.shop)
+    customer = get_object_or_404(Customer, pk=pk, shop=request.shop)
     next_target = "customers_due" if request.POST.get("next") == "due" else "customers_statement"
     store = getattr(request, "active_store", None) or Store.for_shop(request.shop)
+    pay_mode = request.POST.get("payment_mode") or "cash"
     try:
         entry = collect_customer_payment(
             request.shop,
             pk,
             request.user,
             amount=request.POST.get("amount"),
-            payment_mode=request.POST.get("payment_mode") or "cash",
+            payment_mode=pay_mode,
             store=store,
             note=request.POST.get("note") or "",
         )
+        customer.refresh_from_db()
+        _, wa_pay_url = render_customer_whatsapp_message(
+            customer,
+            shop=request.shop,
+            store=store,
+            category="payment_received",
+            paid_amount=abs(entry.delta),
+            payment_mode=pay_mode,
+        )
+        if wa_pay_url:
+            request.session["last_wa_payment_url"] = wa_pay_url
+            request.session["last_wa_payment_name"] = customer.name
         messages.success(
             request,
             f"Collected ₹{abs(entry.delta):.2f} ({entry.reference_no}). Remaining due: ₹{entry.balance_after:.2f}.",

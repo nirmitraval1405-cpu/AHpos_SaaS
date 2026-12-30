@@ -292,10 +292,14 @@ def save_notifications(request):
 def save_integrations(request):
     require_module(request, "settings")
     settings_obj = ShopSettings.for_shop(request.shop)
+    existing_token = settings_obj.wa_cloud_access_token
     form = IntegrationSettingsForm(request.POST, instance=settings_obj)
     if not form.is_valid():
         return JsonResponse({"error": "Please check integration fields.", "errors": _json_errors(form)}, status=400)
-    form.save()
+    saved = form.save(commit=False)
+    if not (form.cleaned_data.get("wa_cloud_access_token") or "").strip():
+        saved.wa_cloud_access_token = existing_token
+    saved.save()
     return JsonResponse({"message": "Integration settings saved."})
 
 

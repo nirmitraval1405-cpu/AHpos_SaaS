@@ -8,6 +8,7 @@ from apps.catalog.models import Product
 from apps.tenants.models import Shop
 from .models import BillingInvoice, ShopSettings, ShopSubscription, SubscriptionPlan, SupportTicket
 from .store_tests import StoreSettingsTests  # noqa: F401
+from .doc_tests import DocumentCustomizationTests  # noqa: F401
 from .totp import totp_code
 
 

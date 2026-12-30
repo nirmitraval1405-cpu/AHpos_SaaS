@@ -90,15 +90,26 @@
       </button>
 
       <div x-show="q && results.length" @click.outside="results = []"
-           class="absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+           class="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-[65vh] divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/90 bg-white shadow-xl">
         <template x-for="p in results" :key="p.id">
           <button type="button" @click="add(p)"
-                  class="flex w-full items-center justify-between border-b border-slate-100 px-4 py-2.5 text-left text-sm last:border-b-0 hover:bg-slate-50">
-            <span>
-              <span class="font-semibold text-slate-900" x-text="p.name"></span>
-              <span class="ml-2 text-xs text-slate-400" x-text="p.sku"></span>
-            </span>
-            <span class="text-xs font-medium text-slate-600" x-text="'₹' + p.price.toFixed(2) + ' · stock ' + p.stock"></span>
+                  class="group flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left transition hover:bg-slate-50/90">
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[13px] font-medium text-slate-900 group-hover:text-brand-600" x-text="p.name"></p>
+              <p class="mt-0.5 font-mono text-[11px] text-slate-400" x-text="p.sku"></p>
+            </div>
+            <div class="flex shrink-0 items-center gap-5 tabular-nums">
+              <span class="inline-flex items-center gap-1.5 text-xs font-medium"
+                    :class="Number(p.stock) > 5 ? 'text-emerald-700' : (Number(p.stock) > 0 ? 'text-amber-600' : 'text-rose-600')">
+                <span class="h-1.5 w-1.5 rounded-full"
+                      :class="Number(p.stock) > 5 ? 'bg-emerald-500' : (Number(p.stock) > 0 ? 'bg-amber-500' : 'bg-rose-500')"></span>
+                <span x-text="Number(p.stock) <= 0 ? 'Out of stock' : (p.stock + ' in stock')"></span>
+              </span>
+              <div class="min-w-[74px] text-right">
+                <p class="text-sm font-bold text-slate-900" x-text="'₹' + p.price.toFixed(2)"></p>
+                <p x-show="p.mrp && p.mrp > p.price" class="text-[11px] text-slate-400 line-through" x-text="'₹' + Number(p.mrp).toFixed(0)"></p>
+              </div>
+            </div>
           </button>
         </template>
       </div>
@@ -319,9 +330,14 @@
                 </template>
               </div>
               <p class="line-clamp-2 text-xs font-semibold leading-tight text-slate-900" x-text="gp.name"></p>
-              <div class="mt-1 flex items-center justify-between text-[11px]">
-                <span class="font-bold text-brand-700" x-text="'₹' + gp.price.toFixed(0)"></span>
-                <span class="text-slate-400" x-text="gp.stock + ' in'"></span>
+              <div class="mt-1.5 flex items-center justify-between gap-1 text-[11px] tabular-nums">
+                <span class="font-bold text-slate-900" x-text="'₹' + gp.price.toFixed(2)"></span>
+                <span class="inline-flex items-center gap-1 font-medium"
+                      :class="Number(gp.stock) > 5 ? 'text-emerald-700' : (Number(gp.stock) > 0 ? 'text-amber-600' : 'text-rose-600')">
+                  <span class="h-1.5 w-1.5 rounded-full"
+                        :class="Number(gp.stock) > 5 ? 'bg-emerald-500' : (Number(gp.stock) > 0 ? 'bg-amber-500' : 'bg-rose-500')"></span>
+                  <span x-text="gp.stock"></span>
+                </span>
               </div>
             </button>
           </template>
@@ -419,25 +435,107 @@
         </div>
       </div>
 
-      <!-- More options drawer -->
-      <div x-show="more" class="shrink-0 space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm">
-        <button type="button" @click="resume()" class="block font-semibold text-slate-700 hover:text-brand-600"
-                x-text="'Open saved sale (' + held.length + ')'"></button>
-        <a href="{% url 'products' %}" class="block font-semibold text-slate-700 hover:text-brand-600">Products</a>
-        <a href="{% url 'sales' %}" class="block font-semibold text-slate-700 hover:text-brand-600">Sales history</a>
-      </div>
     </section>
 
   </main>
+
+  <!-- POS More Functions Slide-Over Sidebar -->
+  <div x-show="more" x-cloak
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0"
+       x-transition:enter-end="opacity-100"
+       x-transition:leave="transition ease-in duration-150"
+       x-transition:leave-start="opacity-100"
+       x-transition:leave-end="opacity-0"
+       class="fixed inset-0 z-50 flex justify-end bg-slate-900/45 print:hidden">
+    <aside @click.outside="more = false"
+           x-transition:enter="transition ease-out duration-200 transform"
+           x-transition:enter-start="translate-x-full"
+           x-transition:enter-end="translate-x-0"
+           x-transition:leave="transition ease-in duration-150 transform"
+           x-transition:leave-start="translate-x-0"
+           x-transition:leave-end="translate-x-full"
+           class="flex h-full w-full max-w-xs flex-col border-l border-slate-200 bg-white shadow-2xl">
+      <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">POS Menu &amp; Tools</h2>
+          <p class="text-[11px] font-medium text-slate-500">{{ active_store.name|default:request.shop.name }}</p>
+        </div>
+        <button type="button" @click="more = false"
+                class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">✕</button>
+      </div>
+
+      <nav class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-4 text-sm">
+        <p class="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Current Bill</p>
+        <button type="button" @click="more = false; printQuotation()"
+                class="flex w-full items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/70 px-3.5 py-2.5 text-left font-semibold text-brand-700 transition hover:bg-brand-100/70">
+          <i data-lucide="file-spreadsheet" class="h-4 w-4 shrink-0"></i>
+          <span>Print Quotation / Estimate</span>
+        </button>
+        <button type="button" @click="more = false; resume()"
+                class="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left font-semibold text-slate-700 transition hover:bg-slate-50">
+          <span class="flex items-center gap-3">
+            <i data-lucide="folder-open" class="h-4 w-4 shrink-0 text-slate-500"></i>
+            <span>Open Saved Sale</span>
+          </span>
+          <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600" x-text="held.length"></span>
+        </button>
+
+        <p class="px-2 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Store Navigation</p>
+        <a href="{% url 'customers_due' %}"
+           class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-brand-600">
+          <i data-lucide="book-open" class="h-4 w-4 shrink-0 text-rose-500"></i>
+          <span>Customer Due / Udhar</span>
+        </a>
+        <a href="{% url 'cash_dashboard' %}"
+           class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-brand-600">
+          <i data-lucide="wallet" class="h-4 w-4 shrink-0 text-slate-500"></i>
+          <span>Cash Shift &amp; Drawer</span>
+        </a>
+        <a href="{% url 'products' %}"
+           class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-brand-600">
+          <i data-lucide="package" class="h-4 w-4 shrink-0 text-slate-500"></i>
+          <span>Products &amp; Stock</span>
+        </a>
+        <a href="{% url 'sales' %}"
+           class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-brand-600">
+          <i data-lucide="receipt" class="h-4 w-4 shrink-0 text-slate-500"></i>
+          <span>Sales History</span>
+        </a>
+
+        {% if request.user.role != "cashier" %}
+          <p class="px-2 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Configuration</p>
+          <a href="{% url 'document_customization' %}"
+             class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-brand-600">
+            <i data-lucide="message-square" class="h-4 w-4 shrink-0 text-emerald-600"></i>
+            <span>Receipt &amp; WhatsApp Custom</span>
+          </a>
+          <a href="{% url 'store_settings' %}"
+             class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-brand-600">
+            <i data-lucide="store" class="h-4 w-4 shrink-0 text-slate-500"></i>
+            <span>Store Settings</span>
+          </a>
+        {% endif %}
+      </nav>
+
+      <div class="shrink-0 border-t border-slate-100 p-4">
+        <a href="{% url 'dashboard' %}"
+           class="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
+          <i data-lucide="arrow-left" class="h-4 w-4"></i>
+          <span>Back to Dashboard</span>
+        </a>
+      </div>
+    </aside>
+  </div>
 
   <!-- Payment & Return Change Modal -->
   <div x-show="paying" x-cloak
        x-transition:enter="transition ease-out duration-150"
        x-transition:enter-start="opacity-0"
        x-transition:enter-end="opacity-100"
-       class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-    <div @click.outside="!busy && (paying = false)" class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+       class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+    <div @click.outside="!busy && (paying = false)" class="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-3.5">
         <div>
           <h2 class="text-lg font-bold text-slate-900">Receive Payment</h2>
           <p class="text-xs text-slate-500">Enter amount given by customer to calculate change</p>
@@ -445,7 +543,8 @@
         <button type="button" :disabled="busy" @click="paying = false" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50">✕</button>
       </div>
 
-      <div class="mt-4 space-y-2 rounded-xl bg-slate-50 px-4 py-3">
+      <div class="min-h-0 flex-1 overflow-y-auto px-5 py-3.5">
+      <div class="space-y-2 rounded-xl bg-slate-50 px-4 py-3">
         <div class="flex items-center justify-between">
           <span class="text-sm font-medium text-slate-600">Bill Total</span>
           <span class="text-lg font-bold text-slate-900" x-text="'₹' + rs(total())"></span>
@@ -551,6 +650,20 @@
         {% endif %}
       </div>
 
+      <div x-show="!ALLOW_NEGATIVE_STOCK && outOfStockItems().length > 0"
+           class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="font-semibold">Out-of-stock item in cart (<span x-text="outOfStockItems().length"></span>)</p>
+            <p class="mt-0.5 text-[11px] text-amber-700">Stock hasn't been updated yet. Billing is allowed and stock will go negative until updated.</p>
+          </div>
+          <label class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 font-semibold text-amber-900">
+            <input type="checkbox" x-model="allowOutOfStock" class="h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+            <span>Allow</span>
+          </label>
+        </div>
+      </div>
+
       <div class="mt-4 rounded-xl border p-3.5"
            :class="nonCreditPaid() >= payableTotal() ? 'border-emerald-200 bg-emerald-50' : (canAllowPartialOrCredit() ? 'border-rose-200 bg-rose-50' : 'border-amber-200 bg-amber-50')">
         <div class="flex items-center justify-between text-xs font-medium"
@@ -570,8 +683,9 @@
       </div>
 
       <p x-show="error" x-text="error" class="mt-3 rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700"></p>
+      </div>
 
-      <div class="mt-4 flex gap-2">
+      <div class="flex shrink-0 gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5">
         <button type="button" :disabled="busy" @click="paying = false"
                 class="w-1/3 rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
           Cancel
@@ -729,6 +843,12 @@
             <i data-lucide="printer" class="h-4 w-4"></i>
             <span>Print Receipt</span>
           </button>
+          <a :href="lastSale?.whatsapp_url || '#'" target="_blank" rel="noopener"
+             @click.prevent="sendSaleWhatsApp()"
+             class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
+            <i data-lucide="message-circle" class="h-4 w-4"></i>
+            <span>WhatsApp</span>
+          </a>
           <a :href="lastSale?.detail_url || '#'"
              class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
             <i data-lucide="external-link" class="h-4 w-4"></i>
@@ -746,6 +866,42 @@
             New Sale
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WhatsApp Phone Number Prompt Modal -->
+  <div x-show="waModal.open" x-cloak
+       x-transition:enter="transition ease-out duration-150"
+       x-transition:enter-start="opacity-0"
+       x-transition:enter-end="opacity-100"
+       class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/55 p-4">
+    <div @click.outside="waModal.open = false"
+         class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Send Bill on WhatsApp</h3>
+          <p class="text-xs text-slate-500">Enter customer mobile number (e.g. 9876543210)</p>
+        </div>
+        <button type="button" @click="waModal.open = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">WhatsApp Number</label>
+        <input x-ref="waPhoneInput" type="tel" x-model="waModal.phone"
+               @keydown.enter.prevent="submitSaleWhatsApp()"
+               placeholder="10-digit mobile or with country code"
+               class="pos-input font-mono text-sm">
+        <p x-show="waModal.error" x-text="waModal.error" class="mt-1.5 text-xs font-medium text-red-600"></p>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" @click="waModal.open = false"
+                class="w-1/3 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          Cancel
+        </button>
+        <button type="button" @click="submitSaleWhatsApp()"
+                class="w-2/3 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">
+          Open WhatsApp →
+        </button>
       </div>
     </div>
   </div>
@@ -771,7 +927,7 @@
          x-transition:enter="transition ease-out duration-150"
          x-transition:enter-start="opacity-0 scale-95"
          x-transition:enter-end="opacity-100 scale-100"
-         class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+         class="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
 
       <!-- Quantity Modal -->
       <template x-if="modal.kind === 'qty'">
@@ -1100,36 +1256,42 @@
   <form x-ref="lock" method="post" action="{% url 'accounts:logout' %}" @submit="items.length && save()">{% csrf_token %}</form>
 </div>
 
-<!-- Printable Receipt (visible only when printing from POS) -->
-<div id="pos-print-receipt" class="hidden print:block mx-auto font-mono text-xs text-slate-900 {% if store_cfg.receipt_width == '58mm' %}max-w-[220px]{% elif store_cfg.receipt_width == 'A4' %}max-w-2xl font-sans text-sm{% else %}max-w-xs{% endif %}">
-  <div class="border-b border-dashed border-slate-400 pb-2 text-center">
+<!-- Printable Receipt / Quotation (visible only when printing from POS) -->
+<div id="pos-print-receipt" class="hidden print:block mx-auto font-mono text-xs text-slate-900 max-w-xs">
+  <div data-r="hdr-box" class="border-b border-dashed border-slate-400 pb-2 text-center">
+    <img data-r="logo" src="" alt="" class="mx-auto mb-1 hidden h-10 object-contain">
     <p class="text-sm font-bold" data-r="shop"></p>
+    <p data-r="branch" class="text-[11px] font-semibold"></p>
     <p data-r="shop-addr"></p>
     <p data-r="shop-phone"></p>
     <p data-r="shop-gst"></p>
-    <p class="italic" data-r="header"></p>
-    <p class="mt-1" data-r="meta"></p>
+    <p class="italic whitespace-pre-line" data-r="header"></p>
+    <p class="mt-1 font-semibold" data-r="doc-title"></p>
+    <p class="mt-0.5" data-r="meta"></p>
     <p data-r="cashier"></p>
     <p data-r="customer"></p>
   </div>
   <div data-r="items" class="divide-y divide-dashed divide-slate-300 border-b border-dashed border-slate-400 py-2"></div>
   <div class="space-y-1 pt-2">
-    <div class="flex justify-between"><span>Subtotal</span><span data-r="subtotal"></span></div>
+    <div class="flex justify-between" data-r="subtotal-row"><span>Subtotal</span><span data-r="subtotal"></span></div>
     <div class="flex justify-between" data-r="discount-row"><span>Discount</span><span data-r="discount"></span></div>
     <div class="flex justify-between" data-r="loyalty-row"><span>Loyalty Redeemed</span><span data-r="loyalty"></span></div>
     <div class="flex justify-between" data-r="tax-row"><span>GST</span><span data-r="tax"></span></div>
-    <div class="flex justify-between border-t border-slate-400 pt-1 text-sm font-bold"><span>Total</span><span data-r="total"></span></div>
+    <div class="flex justify-between border-t border-slate-400 pt-1 text-sm font-bold" data-r="total-row"><span>Total</span><span data-r="total"></span></div>
     <div class="flex justify-between" data-r="payment-row"><span>Received (<span data-r="method"></span>)</span><span data-r="received"></span></div>
     <div class="flex justify-between font-bold" data-r="due-row"><span>Credit / Due Added</span><span data-r="due"></span></div>
     <div class="flex justify-between font-bold" data-r="change-row"><span>Change</span><span data-r="change"></span></div>
+    <div class="flex justify-between text-[11px]" data-r="balance-row"><span>Customer Balance</span><span data-r="prev-balance"></span></div>
+    <div class="flex justify-between text-[11px]" data-r="points-row"><span>Loyalty Earned</span><span data-r="points-earned"></span></div>
   </div>
   <div data-r="barcode" class="mt-3 flex w-full justify-center overflow-hidden [&>svg]:h-auto [&>svg]:max-w-full"></div>
-  <p class="mt-2 text-center" data-r="footer"></p>
+  <p class="mt-2 whitespace-pre-line text-center" data-r="footer"></p>
   <p class="mt-2 text-center font-semibold" data-r="thankyou"></p>
 </div>
 
 <script>
 const HELD = "held-{{ request.shop.pk }}";
+const DOC_CUSTOM = {{ doc_custom_json|safe }};
 const newKey = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g,
   c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 
@@ -1146,6 +1308,8 @@ function pos() {
     LOYALTY_POINT_VALUE: Number("{{ store_cfg.loyalty_point_value|default:'1.00' }}") || 1,
     CREDIT_ENABLED: {{ store_cfg.enable_customer_credit|yesno:"true,false" }},
     PARTIAL_ENABLED: {{ store_cfg.allow_partial_payments|yesno:"true,false" }},
+    ALLOW_NEGATIVE_STOCK: {{ store_cfg.allow_negative_stock|yesno:"true,false" }},
+    allowOutOfStock: true,
     mobileTab: "cart",
     posLayout: "{{ store_cfg.default_pos_layout|default:'keypad' }}",
     gridCat: "",
@@ -1156,6 +1320,7 @@ function pos() {
     held: JSON.parse(localStorage.getItem(HELD) || "[]"),
     toast: { ok: true, msg: "" },
     modal: { open: false, kind: "", value: 0, mode: "", query: "" },
+    waModal: { open: false, phone: "", error: "" },
 
     filteredGridProducts() {
       const q = this.q.trim().toLowerCase();
@@ -1253,6 +1418,9 @@ function pos() {
     },
     activeItem() {
       return this.items[this.sel] || null;
+    },
+    outOfStockItems() {
+      return this.items.filter(i => Number(i.qty || 0) > Number(i.stock || 0));
     },
     filteredCustomers() {
       const q = (this.modal.query || "").trim().toLowerCase();
@@ -1474,6 +1642,7 @@ function pos() {
             customer: this.customer || null,
             discount: this.discount,
             redeem_points: this.effectiveRedeemPoints(),
+            allow_out_of_stock: this.ALLOW_NEGATIVE_STOCK || this.allowOutOfStock,
             payments,
             items: this.items.map(i => ({
               product: i.id,
@@ -1509,6 +1678,67 @@ function pos() {
     closeReceipt() {
       this.receiptModal = false;
     },
+    buildWaUrl(phone, text) {
+      let digits = String(phone || "").replace(/\D/g, "");
+      if (digits.length === 10) digits = "91" + digits;
+      const mode = (this.lastSale && this.lastSale.whatsapp_mode) || ((DOC_CUSTOM && DOC_CUSTOM.wa_delivery_mode) || "web_direct");
+      const enc = encodeURIComponent(text || "");
+      if (mode === "desktop_app") return "whatsapp://send?phone=" + digits + "&text=" + enc;
+      if (mode === "wa_me") return "https://wa.me/" + digits + "?text=" + enc;
+      return "https://web.whatsapp.com/send/?phone=" + digits + "&text=" + enc;
+    },
+    async _dispatchSaleWhatsApp(digits) {
+      const s = this.lastSale;
+      if (!s) return;
+      if (s.whatsapp_cloud_ready && s.whatsapp_send_url) {
+        this.busy = true;
+        try {
+          const r = await fetch(s.whatsapp_send_url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+            body: JSON.stringify({ phone: digits, kind: "bill" }),
+          });
+          const data = await r.json();
+          if (r.ok && data.sent) {
+            this.notify(data.message || "WhatsApp receipt sent directly!", true);
+            return;
+          }
+          this.notify(data.error || "Unable to send via WhatsApp Cloud API.", false);
+        } catch (_e) {
+          this.notify("Network error sending WhatsApp receipt.", false);
+        } finally {
+          this.busy = false;
+        }
+        return;
+      }
+      const targetUrl = this.buildWaUrl(digits, s.whatsapp_text || "");
+      if (((s.whatsapp_mode) || ((DOC_CUSTOM && DOC_CUSTOM.wa_delivery_mode) || "web_direct")) === "desktop_app") {
+        window.location.href = targetUrl;
+      } else {
+        window.open(targetUrl, "_blank", "noopener");
+      }
+    },
+    sendSaleWhatsApp() {
+      const s = this.lastSale;
+      if (!s) return;
+      const savedPhone = String(s.customer?.phone || "").replace(/\D/g, "");
+      if (savedPhone.length >= 10) {
+        this._dispatchSaleWhatsApp(savedPhone);
+        return;
+      }
+      this.waModal = { open: true, phone: s.custom_wa_phone || "", error: "" };
+      this.$nextTick(() => this.$refs.waPhoneInput?.focus());
+    },
+    submitSaleWhatsApp() {
+      const digits = String(this.waModal.phone || "").replace(/\D/g, "");
+      if (digits.length < 10) {
+        this.waModal.error = "Please enter a valid 10-digit WhatsApp mobile number.";
+        return;
+      }
+      if (this.lastSale) this.lastSale.custom_wa_phone = digits;
+      this.waModal.open = false;
+      this._dispatchSaleWhatsApp(digits);
+    },
     startNewSale() {
       this.receiptModal = false;
       this.newSale(true);
@@ -1521,15 +1751,47 @@ function pos() {
       if (!s) return;
       const rc = s.receipt_cfg || {};
       const root = document.getElementById("pos-print-receipt");
+      root.className = "hidden print:block mx-auto text-slate-900 "
+        + (rc.width === "58mm" ? "max-w-[220px]" : rc.width === "A4" ? "max-w-2xl" : "max-w-xs")
+        + " " + (rc.font_family === "sans" ? "font-sans" : rc.font_family === "serif" ? "font-serif" : "font-mono");
+      if (rc.font_size) root.style.fontSize = rc.font_size + "px";
+
       const set = (k, v) => { const el = root.querySelector(`[data-r="${k}"]`); if (el) el.textContent = v; };
+      const hdrBox = root.querySelector('[data-r="hdr-box"]');
+      if (hdrBox) {
+        hdrBox.style.textAlign = rc.header_align || "center";
+        hdrBox.style.borderBottomStyle = rc.border_style === "none" ? "none" : (rc.border_style || "dashed");
+      }
+      const logoEl = root.querySelector('[data-r="logo"]');
+      if (logoEl) {
+        if (rc.show_logo && s.shop?.logo_url) {
+          logoEl.src = s.shop.logo_url;
+          logoEl.classList.remove("hidden");
+        } else {
+          logoEl.classList.add("hidden");
+        }
+      }
+      const shopEl = root.querySelector('[data-r="shop"]');
+      if (shopEl && rc.business_name_size) shopEl.style.fontSize = rc.business_name_size + "px";
+
+      set("doc-title", "");
       set("shop", rc.show_name !== false ? (s.shop?.name || "") : "");
+      set("branch", rc.show_branch && s.shop?.branch && s.shop.branch !== s.shop.name ? s.shop.branch : "");
       set("shop-addr", rc.show_address ? (s.shop?.address || "") : "");
       set("shop-phone", rc.show_phone && s.shop?.phone ? "Ph: " + s.shop.phone : "");
       set("shop-gst", rc.show_gstin && s.shop?.gst_no ? "GSTIN: " + s.shop.gst_no : "");
       set("header", rc.header || "");
-      set("meta", s.invoice_no + " · " + s.created_at);
+      const metaParts = [];
+      if (rc.show_invoice_no !== false) metaParts.push(s.invoice_no);
+      if (rc.show_datetime !== false) metaParts.push(s.created_at);
+      set("meta", metaParts.join(" · "));
       set("cashier", rc.show_cashier && s.cashier ? "Cashier: " + s.cashier : "");
-      set("customer", rc.show_customer && s.customer ? "Customer: " + s.customer.name : "");
+      let custText = "";
+      if (rc.show_customer && s.customer) {
+        custText = "Customer: " + s.customer.name + (rc.show_customer_phone && s.customer.phone ? " (" + s.customer.phone + ")" : "");
+      }
+      set("customer", custText);
+
       const itemsEl = root.querySelector('[data-r="items"]');
       itemsEl.replaceChildren();
       for (const it of s.items) {
@@ -1537,41 +1799,106 @@ function pos() {
         row.className = "flex justify-between py-1";
         const left = document.createElement("span");
         const skuPart = rc.show_sku && it.sku ? ` [${it.sku}]` : "";
-        left.textContent = `${it.name}${skuPart} (${it.qty}×${it.unit_price})`;
+        const hsnPart = rc.show_hsn && it.hsn ? ` HSN:${it.hsn}` : "";
+        const qtyPart = rc.show_qty !== false ? it.qty : "";
+        const pricePart = rc.show_unit_price !== false ? it.unit_price : "";
+        const detail = (qtyPart || pricePart) ? ` (${[qtyPart, pricePart].filter(Boolean).join("×")})` : "";
+        left.textContent = `${it.name}${skuPart}${hsnPart}${detail}`;
         const right = document.createElement("span");
         right.textContent = "₹" + it.line_total;
         row.append(left, right);
         itemsEl.appendChild(row);
       }
+
+      const showRow = (attr, visible) => {
+        const el = root.querySelector(`[data-r="${attr}"]`);
+        if (el) el.style.display = visible ? "flex" : "none";
+      };
+      showRow("subtotal-row", rc.show_subtotal !== false);
       set("subtotal", "₹" + s.subtotal);
-      const discRow = root.querySelector('[data-r="discount-row"]');
-      discRow.style.display = rc.show_discount !== false && Number(s.discount) > 0 ? "flex" : "none";
+      showRow("discount-row", rc.show_discount !== false && Number(s.discount) > 0);
       set("discount", "-₹" + s.discount);
-      const loyRow = root.querySelector('[data-r="loyalty-row"]');
-      if (loyRow) {
-        loyRow.style.display = Number(s.loyalty_discount || 0) > 0 ? "flex" : "none";
-        set("loyalty", "-₹" + (s.loyalty_discount || "0.00"));
-      }
-      const taxRow = root.querySelector('[data-r="tax-row"]');
-      taxRow.style.display = rc.show_tax !== false ? "flex" : "none";
+      showRow("loyalty-row", Number(s.loyalty_discount || 0) > 0);
+      set("loyalty", "-₹" + (s.loyalty_discount || "0.00"));
+      showRow("tax-row", rc.show_tax !== false);
       set("tax", "₹" + s.tax);
+      showRow("total-row", rc.show_grand_total !== false);
+      const totalRowEl = root.querySelector('[data-r="total-row"]');
+      if (totalRowEl) totalRowEl.style.fontWeight = rc.bold_totals !== false ? "700" : "500";
       set("total", "₹" + s.total);
-      const payRow = root.querySelector('[data-r="payment-row"]');
-      payRow.style.display = rc.show_payment !== false ? "flex" : "none";
-      set("method", s.payment_method);
+      showRow("payment-row", rc.show_payment !== false);
+      set("method", rc.show_payment_method !== false ? s.payment_method : "PAID");
       set("received", "₹" + s.amount_received);
-      const dueRow = root.querySelector('[data-r="due-row"]');
-      if (dueRow) {
-        dueRow.style.display = Number(s.due_amount || 0) > 0 ? "flex" : "none";
-        set("due", "₹" + (s.due_amount || "0.00"));
-      }
-      const chgRow = root.querySelector('[data-r="change-row"]');
-      chgRow.style.display = rc.show_change !== false && Number(s.change_returned) > 0 ? "flex" : "none";
+      showRow("due-row", Number(s.due_amount || 0) > 0);
+      set("due", "₹" + (s.due_amount || "0.00"));
+      showRow("change-row", rc.show_change !== false && Number(s.change_returned) > 0);
       set("change", "₹" + s.change_returned);
+      showRow("balance-row", rc.show_previous_balance && s.customer);
+      set("prev-balance", s.customer ? ("₹" + (s.customer.credit_balance || "0.00")) : "");
+      showRow("points-row", rc.show_loyalty_points && Number(s.loyalty_points_earned || 0) > 0);
+      set("points-earned", "+" + (s.loyalty_points_earned || 0) + " pts");
+
       const bcEl = root.querySelector('[data-r="barcode"]');
       if (bcEl) bcEl.innerHTML = s.barcode_svg || "";
+      const ftr = root.querySelector('[data-r="footer"]');
+      const ty = root.querySelector('[data-r="thankyou"]');
+      if (ftr) ftr.style.textAlign = rc.footer_align || "center";
+      if (ty) ty.style.textAlign = rc.footer_align || "center";
       set("footer", rc.footer || "");
       set("thankyou", rc.thank_you || "Thank you!");
+      window.print();
+    },
+
+    printQuotation() {
+      if (!this.items.length) return this.notify("Add items to the cart first to print a quotation.", false);
+      const qcfg = (DOC_CUSTOM && DOC_CUSTOM.quotation) || {};
+      const ident = (DOC_CUSTOM && DOC_CUSTOM.identity) || {};
+      const root = document.getElementById("pos-print-receipt");
+      root.className = "hidden print:block mx-auto max-w-md font-sans text-xs text-slate-900";
+      const set = (k, v) => { const el = root.querySelector(`[data-r="${k}"]`); if (el) el.textContent = v; };
+      const showRow = (attr, visible) => { const el = root.querySelector(`[data-r="${attr}"]`); if (el) el.style.display = visible ? "flex" : "none"; };
+
+      const logoEl = root.querySelector('[data-r="logo"]');
+      if (logoEl) {
+        if (qcfg.show_logo !== false && ident.logo_url) { logoEl.src = ident.logo_url; logoEl.classList.remove("hidden"); }
+        else logoEl.classList.add("hidden");
+      }
+      set("doc-title", qcfg.title || "QUOTATION / ESTIMATE");
+      set("shop", ident.business_name || "");
+      set("branch", ident.branch_label && ident.branch_label !== ident.business_name ? ident.branch_label : "");
+      set("shop-addr", qcfg.show_business_info !== false ? (ident.address || "") : "");
+      set("shop-phone", qcfg.show_business_info !== false && ident.phone ? "Ph: " + ident.phone : "");
+      set("shop-gst", qcfg.show_business_info !== false && ident.gstin ? "GSTIN: " + ident.gstin : "");
+      set("header", qcfg.header_text || "");
+      const qtNo = (qcfg.prefix || "QT") + "-" + new Date().toISOString().slice(2, 10).replace(/-/g, "");
+      set("meta", `${qtNo} · Valid ${qcfg.validity_days || 15} days`);
+      set("cashier", "");
+      const c = this.selectedCustomer();
+      set("customer", qcfg.show_customer !== false && c ? "Prepared for: " + c.name : "");
+
+      const itemsEl = root.querySelector('[data-r="items"]');
+      itemsEl.replaceChildren();
+      for (const it of this.items) {
+        const row = document.createElement("div");
+        row.className = "flex justify-between py-1";
+        const left = document.createElement("span");
+        const skuPart = qcfg.show_sku && it.sku ? ` [${it.sku}]` : "";
+        left.textContent = `${it.name}${skuPart} (${it.qty}×${Number(it.price).toFixed(2)})`;
+        const right = document.createElement("span");
+        right.textContent = "₹" + this.rs(this.line(it));
+        row.append(left, right);
+        itemsEl.appendChild(row);
+      }
+      showRow("subtotal-row", true); set("subtotal", "₹" + this.rs(this.subtotal()));
+      showRow("discount-row", qcfg.show_discount !== false && this.totalDiscountPaise() > 0); set("discount", "-₹" + this.rs(this.totalDiscountPaise()));
+      showRow("loyalty-row", false);
+      showRow("tax-row", qcfg.show_tax !== false); set("tax", "₹" + this.rs(this.gst()));
+      showRow("total-row", true); set("total", "₹" + this.rs(this.total()));
+      showRow("payment-row", false); showRow("due-row", false); showRow("change-row", false); showRow("balance-row", false); showRow("points-row", false);
+      const bcEl = root.querySelector('[data-r="barcode"]');
+      if (bcEl) bcEl.innerHTML = "";
+      set("footer", (qcfg.show_terms !== false && qcfg.terms_text ? qcfg.terms_text : "") + (qcfg.show_notes && qcfg.notes_text ? "\n" + qcfg.notes_text : ""));
+      set("thankyou", qcfg.footer_text || "");
       window.print();
     },
     keys(e) {
@@ -1579,7 +1906,7 @@ function pos() {
         F2: () => !this.receiptModal && !this.modal.open && this.$refs.search.focus(),
         F4: () => !this.receiptModal && !this.modal.open && this.openCustomerPicker(),
         F9: () => !this.receiptModal && !this.modal.open && (this.paying ? (this.paying = false) : this.openPay()),
-        Escape: () => { if (this.modal.open) this.closeModal(); else if (this.paying && !this.busy) this.paying = false; else if (this.receiptModal) this.closeReceipt(); },
+        Escape: () => { if (this.modal.open) this.closeModal(); else if (this.more) this.more = false; else if (this.paying && !this.busy) this.paying = false; else if (this.receiptModal) this.closeReceipt(); },
       };
       if (actions[e.key]) { e.preventDefault(); actions[e.key](); }
     }

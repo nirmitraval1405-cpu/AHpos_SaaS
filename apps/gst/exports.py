@@ -58,83 +58,130 @@ def _txt(ops: list[str], x: float, y: float, text: str, size: float = 9.0, bold:
     ops.append(f"BT {font} {size:.1f} Tf {x:.2f} {y:.2f} Td ({_pdf_safe(text)}) Tj ET")
 
 
-def build_gst_invoice_pdf(sale, store, cfg) -> bytes:
+def build_gst_invoice_pdf(sale, store, cfg, doc_custom=None) -> bytes:
     """Generate an A4 GST Tax Invoice PDF cleanly with full supplier, buyer, HSN, and tax breakdown."""
+    inv = (doc_custom or {}).get("invoice") or {}
+    ident = (doc_custom or {}).get("identity") or {}
+    use_custom = bool(doc_custom and (doc_custom.get("flags") or {}).get("invoice", True))
+    is_landscape = use_custom and inv.get("orientation") == "landscape"
+    page_w, page_h = (841.89, 595.28) if is_landscape else (595.28, 841.89)
+    max_x = page_w - 40.0
+    right_col_x = page_w - 235.0
+
     ops: list[str] = ["0 0 0 rg 0 0 0 RG 0.6 w"]
-    y = 800.0
-    supplier_name = (cfg.legal_name or cfg.trade_name or store.name or sale.shop.name)[:50]
-    _txt(ops, 40, y, "TAX INVOICE" if cfg.gst_enabled and cfg.gst_registration_type == "regular" else "BILL OF SUPPLY", size=14, bold=True)
-    _txt(ops, 360, y, f"Invoice #: {sale.invoice_no}", size=10, bold=True)
+    y = page_h - 42.0
+    default_title = "TAX INVOICE" if cfg.gst_enabled and cfg.gst_registration_type == "regular" else "BILL OF SUPPLY"
+    inv_title = (inv.get("invoice_title") or default_title) if use_custom else default_title
+    supplier_name = (
+        (ident.get("legal_name") or ident.get("business_name") or cfg.legal_name or cfg.trade_name or store.name or sale.shop.name)
+        if use_custom else (cfg.legal_name or cfg.trade_name or store.name or sale.shop.name)
+    )[:50]
+    _txt(ops, 40, y, inv_title[:40], size=14, bold=True)
+    if not use_custom or inv.get("show_invoice_no", True):
+        _txt(ops, right_col_x, y, f"Invoice #: {sale.invoice_no}", size=10, bold=True)
     y -= 16
-    _txt(ops, 40, y, supplier_name, size=11, bold=True)
-    _txt(ops, 360, y, f"Date: {timezone.localtime(sale.created_at).strftime('%d-%b-%Y %I:%M %p')}", size=8.5)
+    if not use_custom or inv.get("show_name", True):
+        _txt(ops, 40, y, supplier_name, size=11, bold=True)
+    if not use_custom or inv.get("show_invoice_date", True):
+        _txt(ops, right_col_x, y, f"Date: {timezone.localtime(sale.created_at).strftime('%d-%b-%Y %I:%M %p')}", size=8.5)
     y -= 13
-    sup_gstin = sale.supplier_gstin_snapshot or store.gst_no or sale.shop.gst_no or "Unregistered"
-    _txt(ops, 40, y, f"GSTIN: {sup_gstin}", size=8.5)
-    _txt(ops, 360, y, f"Place of Supply: {sale.place_of_supply or 'Local'} ({sale.supply_type.upper()})", size=8.5)
+    branch_label = (ident.get("branch_label") if use_custom else "") or store.name or ""
+    phone_val = (ident.get("phone") if use_custom else "") or store.phone or sale.shop.phone or ""
+    if branch_label and branch_label != supplier_name:
+        _txt(ops, 40, y, f"Branch: {branch_label[:45]}" + (f"  |  Ph: {phone_val}" if phone_val else ""), size=8.5)
+        y -= 12
+    elif phone_val and (not use_custom or inv.get("show_contact", True)):
+        _txt(ops, 40, y, f"Ph: {phone_val}", size=8.5)
+        y -= 12
+    sup_gstin = sale.supplier_gstin_snapshot or ident.get("gstin") or store.gst_no or sale.shop.gst_no or "Unregistered"
+    if not use_custom or inv.get("show_gstin", True):
+        _txt(ops, 40, y, f"GSTIN: {sup_gstin}", size=8.5)
+    if not use_custom or inv.get("show_place_of_supply", True):
+        _txt(ops, right_col_x, y, f"Place of Supply: {sale.place_of_supply or 'Local'} ({sale.supply_type.upper()})", size=8.5)
     y -= 12
-    addr = (store.address or sale.shop.address or "").replace("\n", ", ")[:85]
-    if addr:
+    addr = ((ident.get("address") if use_custom else "") or store.address or sale.shop.address or "").replace("\n", ", ")[:85]
+    if addr and (not use_custom or inv.get("show_address", True)):
         _txt(ops, 40, y, addr, size=8.0)
+        y -= 12
+    if use_custom and inv.get("header_text"):
+        _txt(ops, 40, y, str(inv["header_text"]).replace("\n", " ")[:90], size=8.0)
         y -= 12
     if sale.is_reverse_charge:
         _txt(ops, 40, y, "Tax Payable on Reverse Charge: YES", size=8.5, bold=True)
         y -= 12
 
-    ops.append(f"40 {y:.2f} m 555 {y:.2f} l S")
+    ops.append(f"40 {y:.2f} m {max_x:.2f} {y:.2f} l S")
     y -= 14
-    cust_name = sale.customer.name if sale.customer else "Walk-in Customer (B2C)"
-    _txt(ops, 40, y, f"Bill To: {cust_name}", size=9.5, bold=True)
-    cust_gst = sale.customer_gstin_snapshot or (sale.customer.tax_number if sale.customer else "")
-    if cust_gst:
-        _txt(ops, 360, y, f"Customer GSTIN: {cust_gst}", size=8.5, bold=True)
-    y -= 14
-    ops.append(f"40 {y:.2f} m 555 {y:.2f} l S")
-    y -= 14
+    if not use_custom or inv.get("show_billing_address", True):
+        cust_name = sale.customer.name if sale.customer else "Walk-in Customer (B2C)"
+        _txt(ops, 40, y, f"Bill To: {cust_name}", size=9.5, bold=True)
+        cust_gst = sale.customer_gstin_snapshot or (sale.customer.tax_number if sale.customer else "")
+        if cust_gst and (not use_custom or inv.get("show_customer_gstin", True)):
+            _txt(ops, right_col_x, y, f"Customer GSTIN: {cust_gst}", size=8.5, bold=True)
+        y -= 14
+        ops.append(f"40 {y:.2f} m {max_x:.2f} {y:.2f} l S")
+        y -= 14
 
+    show_hsn = (not use_custom) or inv.get("show_hsn", True)
     # Table Header
     _txt(ops, 40, y, "Item", size=8, bold=True)
-    _txt(ops, 200, y, "HSN", size=8, bold=True)
+    if show_hsn:
+        _txt(ops, 200, y, "HSN", size=8, bold=True)
     _txt(ops, 255, y, "Qty", size=8, bold=True)
     _txt(ops, 300, y, "Taxable", size=8, bold=True)
     _txt(ops, 365, y, "CGST", size=8, bold=True)
     _txt(ops, 420, y, "SGST/UT", size=8, bold=True)
     _txt(ops, 475, y, "IGST", size=8, bold=True)
-    _txt(ops, 520, y, "Total", size=8, bold=True)
+    _txt(ops, max_x - 35, y, "Total", size=8, bold=True)
     y -= 6
-    ops.append(f"40 {y:.2f} m 555 {y:.2f} l S")
+    ops.append(f"40 {y:.2f} m {max_x:.2f} {y:.2f} l S")
     y -= 13
 
     for it in sale.items.select_related("product"):
-        if y < 120:
+        if y < 130:
             break
         taxable = it.taxable_amount if it.taxable_amount > 0 else it.line_total
         line_tot = (taxable + it.tax_amount) if it.taxable_amount > 0 else it.line_total
         _txt(ops, 40, y, (it.product.name or "")[:28], size=8)
-        _txt(ops, 200, y, (it.hsn_code or it.product.hsn_code or "-")[:8], size=8)
+        if show_hsn:
+            _txt(ops, 200, y, (it.hsn_code or it.product.hsn_code or "-")[:8], size=8)
         _txt(ops, 255, y, f"{it.qty} {it.unit or 'PCS'}", size=8)
         _txt(ops, 300, y, f"{taxable:.2f}", size=8)
         _txt(ops, 365, y, f"{it.cgst_amount:.2f}", size=8)
         _txt(ops, 420, y, f"{(it.sgst_amount + it.utgst_amount):.2f}", size=8)
         _txt(ops, 475, y, f"{it.igst_amount:.2f}", size=8)
-        _txt(ops, 520, y, f"{line_tot:.2f}", size=8, bold=True)
+        _txt(ops, max_x - 35, y, f"{line_tot:.2f}", size=8, bold=True)
         y -= 13
 
-    ops.append(f"40 {y:.2f} m 555 {y:.2f} l S")
+    ops.append(f"40 {y:.2f} m {max_x:.2f} {y:.2f} l S")
     y -= 16
     tx, cg, sg, ig, ut, cs = _sale_tax_split(sale)
-    _txt(ops, 360, y, f"Taxable Value: Rs.{tx:.2f}", size=9)
-    _txt(ops, 40, y, f"Amount in Words:", size=8, bold=True)
+    _txt(ops, right_col_x, y, f"Taxable Value: Rs.{tx:.2f}", size=9)
+    if not use_custom or inv.get("show_amount_in_words", True):
+        _txt(ops, 40, y, "Amount in Words:", size=8, bold=True)
     y -= 12
-    _txt(ops, 40, y, amount_in_words_inr(sale.total)[:62], size=8)
-    _txt(ops, 360, y, f"CGST: Rs.{cg:.2f}  SGST/UT: Rs.{(sg + ut):.2f}", size=9)
-    y -= 12
-    _txt(ops, 360, y, f"IGST: Rs.{ig:.2f}  Cess: Rs.{cs:.2f}", size=9)
+    if not use_custom or inv.get("show_amount_in_words", True):
+        _txt(ops, 40, y, amount_in_words_inr(sale.total)[:62], size=8)
+    if not use_custom or inv.get("show_total_tax", True):
+        _txt(ops, right_col_x, y, f"CGST: Rs.{cg:.2f}  SGST/UT: Rs.{(sg + ut):.2f}", size=9)
+        y -= 12
+        _txt(ops, right_col_x, y, f"IGST: Rs.{ig:.2f}  Cess: Rs.{cs:.2f}", size=9)
     y -= 15
-    _txt(ops, 360, y, f"GRAND TOTAL: Rs.{sale.total:.2f}", size=11, bold=True)
-    y -= 24
+    if not use_custom or inv.get("show_grand_total", True):
+        _txt(ops, right_col_x, y, f"GRAND TOTAL: Rs.{sale.total:.2f}", size=11, bold=True)
+    if use_custom and inv.get("show_bank_details", True) and inv.get("bank_details"):
+        y -= 14
+        _txt(ops, 40, y, "Bank: " + str(inv["bank_details"]).replace("\n", " | ")[:85], size=8)
+    if use_custom and inv.get("show_signature", True) and inv.get("signature_placement") != "none":
+        y -= 20
+        sig_x = 40 if inv.get("signature_placement") == "left" else right_col_x
+        _txt(ops, sig_x, y, str(inv.get("authorized_signature_label") or "Authorized Signatory"), size=8.5, bold=True)
+    if use_custom and inv.get("footer_text"):
+        y -= 14
+        _txt(ops, 40, y, str(inv["footer_text"]).replace("\n", " ")[:95], size=8)
+    y -= 14
     _txt(ops, 40, y, "Declaration: Generated by AHPOS for retail billing. Not an IRP/e-Invoice portal submission.", size=7.5)
-    return _compile_pdf([ops])
+    return _compile_pdf([ops], page_w=page_w, page_h=page_h)
 
 
 def build_gst_report_csv(title: str, data: dict) -> str:

@@ -1,0 +1,1417 @@
+{% extends "base.html" %}
+{% block title %}Document &amp; Message Customization · AH POS{% endblock %}
+{% block content %}
+<div x-data="docStudio()" class="space-y-5 print:hidden">
+
+  <!-- Header -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
+        <a href="{% url 'settings' %}" class="hover:text-brand-600 hover:underline">Settings</a>
+        <span>/</span>
+        <span class="rounded-md bg-rose-50 px-2 py-0.5 text-rose-700">Document &amp; Message Customization</span>
+        <span>·</span>
+        <a href="{% url 'store_settings' %}" class="hover:text-brand-600 hover:underline">Store Settings →</a>
+      </div>
+      <h1 class="mt-1 text-2xl font-bold text-slate-900">Document &amp; Message Customization</h1>
+      <p class="text-sm text-slate-500">
+        Configure receipts, GST invoices, quotations, branding, and WhatsApp templates for <strong class="text-slate-800">{{ store.name }}</strong>.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <select @change="switchStore($event.target.value)"
+              class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-brand-500 focus:outline-none">
+        {% for s in stores %}
+          <option value="{{ s.pk }}" {% if s.pk == store.pk %}selected{% endif %}>
+            {{ s.name }}{% if s.code %} ({{ s.code }}){% endif %}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div x-show="toast.msg" x-cloak x-transition
+       class="flex items-center justify-between rounded-xl border px-4 py-3 text-xs font-semibold"
+       :class="toast.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'">
+    <span x-text="toast.msg"></span>
+    <button type="button" @click="toast.msg = ''" class="ml-3 opacity-70 hover:opacity-100">✕</button>
+  </div>
+
+  <div class="grid items-start gap-5 lg:grid-cols-12">
+
+    <!-- Left Sidebar -->
+    <aside class="rounded-2xl border border-slate-200 bg-white p-3 lg:col-span-3">
+      <nav class="space-y-1">
+        {% for s in sections %}
+          <button type="button" @click="switchSection('{{ s.key }}')"
+                  class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition"
+                  :class="section === '{{ s.key }}' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'">
+            <i data-lucide="{{ s.icon }}" class="h-4 w-4 shrink-0"></i>
+            <span>{{ s.label }}</span>
+          </button>
+        {% endfor %}
+      </nav>
+      <div class="mt-4 space-y-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+        <p class="px-1 font-bold uppercase tracking-wider text-slate-400">Active Modules</p>
+        <div class="flex items-center justify-between px-1"><span>Receipts</span><span class="font-semibold" :class="flags.receipt ? 'text-emerald-600' : 'text-slate-400'" x-text="flags.receipt ? 'Custom' : 'Default'"></span></div>
+        <div class="flex items-center justify-between px-1"><span>GST Invoice</span><span class="font-semibold" :class="flags.invoice ? 'text-emerald-600' : 'text-slate-400'" x-text="flags.invoice ? 'Custom' : 'Default'"></span></div>
+        <div class="flex items-center justify-between px-1"><span>Quotation</span><span class="font-semibold" :class="flags.quotation ? 'text-emerald-600' : 'text-slate-400'" x-text="flags.quotation ? 'Custom' : 'Default'"></span></div>
+        <div class="flex items-center justify-between px-1"><span>WhatsApp</span><span class="font-semibold" :class="flags.whatsapp ? 'text-emerald-600' : 'text-slate-400'" x-text="flags.whatsapp ? 'Custom' : 'Default'"></span></div>
+      </div>
+    </aside>
+
+    <!-- Main Editor + Live Preview -->
+    <div class="grid items-start gap-5 lg:col-span-9 xl:grid-cols-12">
+
+      <!-- Editor Column -->
+      <div class="space-y-5 xl:col-span-7">
+
+        <!-- 1. BILL RECEIPT CUSTOMIZATION -->
+        <div x-show="section === 'receipt'" x-cloak class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Bill Receipt Customization</h2>
+              <p class="text-xs text-slate-500">Thermal 58mm, 80mm, or A4 receipt layout and content controls.</p>
+            </div>
+            <label class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold">
+              <input type="checkbox" x-model="flags.receipt" class="h-4 w-4 rounded text-brand-600">
+              <span>Enable Customization</span>
+            </label>
+          </div>
+
+          <!-- Presets & Saved Templates -->
+          <div class="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-slate-700">Predefined Templates</span>
+              <div class="flex flex-wrap gap-1.5">
+                <template x-for="(p, key) in receiptPresets" :key="key">
+                  <button type="button" @click="applyReceiptPreset(key)"
+                          class="rounded-lg border px-2.5 py-1 font-semibold transition"
+                          :class="receipt.template_preset === key ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'"
+                          x-text="p.label"></button>
+                </template>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-2">
+              <select x-model="selectedTplId.receipt" @change="applySavedTemplate('receipt', $event.target.value)" class="pos-input flex-1 text-xs">
+                <option value="">Saved receipt templates...</option>
+                <template x-for="t in templatesFor('receipt')" :key="t.id">
+                  <option :value="t.id" x-text="t.name + (t.is_default ? ' (Default)' : '')"></option>
+                </template>
+              </select>
+              <button type="button" @click="saveAsTemplate('receipt')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">+ Save</button>
+              <button type="button" x-show="selectedTplId.receipt" @click="templateAction('receipt', 'duplicate')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">Duplicate</button>
+              <button type="button" x-show="selectedTplId.receipt" @click="templateAction('receipt', 'rename')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">Rename</button>
+              <button type="button" x-show="selectedTplId.receipt" @click="templateAction('receipt', 'set_default')" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700">Set Default</button>
+              <button type="button" x-show="selectedTplId.receipt" @click="templateAction('receipt', 'delete')" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 font-semibold text-red-700">Delete</button>
+            </div>
+          </div>
+
+          <!-- Sizing & Layout -->
+          <div class="grid gap-3 text-xs sm:grid-cols-3">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Receipt Width</label>
+              <select x-model="receipt.width" class="pos-input text-xs">
+                <option value="58mm">58mm Thermal</option>
+                <option value="80mm">80mm Thermal</option>
+                <option value="A4">A4 Full Page</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Body Font (px)</label>
+              <input type="number" min="9" max="18" x-model.number="receipt.font_size" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Business Name (px)</label>
+              <input type="number" min="11" max="26" x-model.number="receipt.business_name_size" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Header Alignment</label>
+              <select x-model="receipt.header_align" class="pos-input text-xs">
+                <option value="center">Center</option>
+                <option value="left">Left</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Line Spacing</label>
+              <select x-model="receipt.line_spacing" class="pos-input text-xs">
+                <option value="compact">Compact</option>
+                <option value="normal">Normal</option>
+                <option value="relaxed">Relaxed</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Divider Style</label>
+              <select x-model="receipt.border_style" class="pos-input text-xs">
+                <option value="dashed">Dashed</option>
+                <option value="solid">Solid</option>
+                <option value="none">Minimal</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">
+            <span>Bold Grand Totals &amp; Payment Lines</span>
+            <input type="checkbox" x-model="receipt.bold_totals" class="h-4 w-4 rounded text-brand-600">
+          </label>
+
+          <!-- Visibility Controls -->
+          <div>
+            <p class="mb-2 text-xs font-bold text-slate-700">Receipt Content Controls</p>
+            <div class="grid gap-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
+              <template x-for="opt in receiptFields" :key="opt.key">
+                <label class="flex items-center justify-between rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700">
+                  <span x-text="opt.label"></span>
+                  <input type="checkbox" x-model="receipt[opt.key]" class="h-3.5 w-3.5 rounded text-brand-600">
+                </label>
+              </template>
+            </div>
+          </div>
+
+          <!-- Multi-line Header / Footer / Thank You -->
+          <div class="space-y-3 text-xs">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Custom Header Text</label>
+              <textarea rows="2" x-model="receipt.header_text" placeholder="Optional banner or tax notice..." class="pos-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Receipt Footer (multi-line policy / notes)</label>
+              <textarea rows="3" x-model="receipt.footer_text" placeholder="Goods once sold cannot be returned..." class="pos-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Thank-You Message</label>
+              <input type="text" x-model="receipt.thank_you_message" class="pos-input text-xs">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+            <button type="button" @click="resetSection('receipt')" :disabled="busy"
+                    class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              Reset to Default
+            </button>
+            <button type="button" @click="saveSection('receipt', receipt)" :disabled="busy"
+                    class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+              Save Receipt Settings
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. GST INVOICE CUSTOMIZATION -->
+        <div x-show="section === 'invoice'" x-cloak class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">GST Invoice Customization</h2>
+              <p class="text-xs text-slate-500">Appearance only — never alters GST calculations, tax rates, or invoice numbers.</p>
+            </div>
+            <label class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold">
+              <input type="checkbox" x-model="flags.invoice" class="h-4 w-4 rounded text-brand-600">
+              <span>Enable Customization</span>
+            </label>
+          </div>
+
+          <div class="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold text-slate-700">Invoice Templates</span>
+              <div class="flex flex-wrap gap-1.5">
+                <template x-for="(p, key) in invoicePresets" :key="key">
+                  <button type="button" @click="applyInvoicePreset(key)"
+                          class="rounded-lg border px-2.5 py-1 font-semibold transition"
+                          :class="invoice.template_preset === key ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'"
+                          x-text="p.label"></button>
+                </template>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-2">
+              <select x-model="selectedTplId.invoice" @change="applySavedTemplate('invoice', $event.target.value)" class="pos-input flex-1 text-xs">
+                <option value="">Saved invoice templates...</option>
+                <template x-for="t in templatesFor('invoice')" :key="t.id">
+                  <option :value="t.id" x-text="t.name + (t.is_default ? ' (Default)' : '')"></option>
+                </template>
+              </select>
+              <button type="button" @click="saveAsTemplate('invoice')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">+ Save</button>
+              <button type="button" x-show="selectedTplId.invoice" @click="templateAction('invoice', 'duplicate')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">Duplicate</button>
+              <button type="button" x-show="selectedTplId.invoice" @click="templateAction('invoice', 'rename')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">Rename</button>
+              <button type="button" x-show="selectedTplId.invoice" @click="templateAction('invoice', 'set_default')" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700">Set Default</button>
+              <button type="button" x-show="selectedTplId.invoice" @click="templateAction('invoice', 'delete')" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 font-semibold text-red-700">Delete</button>
+            </div>
+          </div>
+
+          <div class="grid gap-3 text-xs sm:grid-cols-3">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Invoice Title</label>
+              <input type="text" x-model="invoice.invoice_title" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">A4 Orientation</label>
+              <select x-model="invoice.orientation" class="pos-input text-xs">
+                <option value="portrait">A4 Portrait</option>
+                <option value="landscape">A4 Landscape</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Logo Placement</label>
+              <select x-model="invoice.logo_placement" class="pos-input text-xs">
+                <option value="left">Left</option>
+                <option value="center">Center</option>
+                <option value="right">Right</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Header Layout</label>
+              <select x-model="invoice.header_layout" class="pos-input text-xs">
+                <option value="split">Split Two-Column</option>
+                <option value="centered">Centered Classic</option>
+                <option value="boxed">Accent Banner</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Table Style</label>
+              <select x-model="invoice.table_style" class="pos-input text-xs">
+                <option value="bordered">Bordered Grid</option>
+                <option value="striped">Zebra Striped</option>
+                <option value="minimal">Minimal Lines</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Font &amp; Size</label>
+              <div class="grid grid-cols-2 gap-1.5">
+                <select x-model="invoice.font_family" class="pos-input text-xs">
+                  <option value="sans">Sans</option>
+                  <option value="serif">Serif</option>
+                  <option value="mono">Mono</option>
+                </select>
+                <input type="number" min="9" max="16" x-model.number="invoice.font_size" class="pos-input text-xs">
+              </div>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Primary Color</label>
+              <input type="color" x-model="invoice.primary_color" class="h-9 w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-1">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Secondary Color</label>
+              <input type="color" x-model="invoice.secondary_color" class="h-9 w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-1">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Signature Placement</label>
+              <select x-model="invoice.signature_placement" class="pos-input text-xs">
+                <option value="right">Bottom Right</option>
+                <option value="left">Bottom Left</option>
+                <option value="none">Hidden</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <p class="mb-2 text-xs font-bold text-slate-700">Invoice Visibility Controls</p>
+            <div class="grid gap-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
+              <template x-for="opt in invoiceFields" :key="opt.key">
+                <label class="flex items-center justify-between rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700">
+                  <span x-text="opt.label"></span>
+                  <input type="checkbox" x-model="invoice[opt.key]" class="h-3.5 w-3.5 rounded text-brand-600">
+                </label>
+              </template>
+            </div>
+          </div>
+
+          <div class="grid gap-3 text-xs sm:grid-cols-2">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Bank Details</label>
+              <textarea rows="2" x-model="invoice.bank_details" placeholder="A/C Name, Bank, A/C No, IFSC..." class="pos-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Payment / UPI Instructions</label>
+              <textarea rows="2" x-model="invoice.payment_details" placeholder="UPI ID or payment notes..." class="pos-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Authorized Signature Label</label>
+              <input type="text" x-model="invoice.authorized_signature_label" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Header / Footer Note</label>
+              <input type="text" x-model="invoice.footer_text" class="pos-input text-xs">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="mb-1 block font-semibold text-slate-600">Terms &amp; Conditions</label>
+              <textarea rows="2" x-model="invoice.terms_text" class="pos-input text-xs"></textarea>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+            <button type="button" @click="resetSection('invoice')" :disabled="busy"
+                    class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              Reset to Default
+            </button>
+            <button type="button" @click="saveSection('invoice', invoice)" :disabled="busy"
+                    class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+              Save Invoice Settings
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. QUOTATION CUSTOMIZATION -->
+        <div x-show="section === 'quotation'" x-cloak class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Quotation Customization</h2>
+              <p class="text-xs text-slate-500">Customize customer estimates and price quotations printed from POS.</p>
+            </div>
+            <label class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold">
+              <input type="checkbox" x-model="flags.quotation" class="h-4 w-4 rounded text-brand-600">
+              <span>Enable Customization</span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+            <select x-model="selectedTplId.quotation" @change="applySavedTemplate('quotation', $event.target.value)" class="pos-input flex-1 text-xs">
+              <option value="">Saved quotation templates...</option>
+              <template x-for="t in templatesFor('quotation')" :key="t.id">
+                <option :value="t.id" x-text="t.name + (t.is_default ? ' (Default)' : '')"></option>
+              </template>
+            </select>
+            <button type="button" @click="saveAsTemplate('quotation')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700">+ Save</button>
+            <button type="button" x-show="selectedTplId.quotation" @click="templateAction('quotation', 'duplicate')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700">Duplicate</button>
+            <button type="button" x-show="selectedTplId.quotation" @click="templateAction('quotation', 'set_default')" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700">Set Default</button>
+            <button type="button" x-show="selectedTplId.quotation" @click="templateAction('quotation', 'delete')" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 font-semibold text-red-700">Delete</button>
+          </div>
+
+          <div class="grid gap-3 text-xs sm:grid-cols-3">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Quotation Title</label>
+              <input type="text" x-model="quotation.title" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Number Prefix</label>
+              <input type="text" x-model="quotation.prefix" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Validity (Days)</label>
+              <input type="number" min="1" max="365" x-model.number="quotation.validity_days" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Layout Style</label>
+              <select x-model="quotation.layout" class="pos-input text-xs">
+                <option value="modern">Modern</option>
+                <option value="classic">Classic</option>
+                <option value="minimal">Minimal</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Primary Color</label>
+              <input type="color" x-model="quotation.primary_color" class="h-9 w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-1">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Authorized Signature Label</label>
+              <input type="text" x-model="quotation.authorized_signature_label" class="pos-input text-xs">
+            </div>
+          </div>
+
+          <div class="grid gap-1.5 text-xs sm:grid-cols-3">
+            <template x-for="opt in quotationFields" :key="opt.key">
+              <label class="flex items-center justify-between rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700">
+                <span x-text="opt.label"></span>
+                <input type="checkbox" x-model="quotation[opt.key]" class="h-3.5 w-3.5 rounded text-brand-600">
+              </label>
+            </template>
+          </div>
+
+          <div class="space-y-3 text-xs">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Header Text</label>
+              <input type="text" x-model="quotation.header_text" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Terms &amp; Conditions</label>
+              <textarea rows="2" x-model="quotation.terms_text" class="pos-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Custom Notes &amp; Footer</label>
+              <textarea rows="2" x-model="quotation.notes_text" placeholder="Additional estimate notes..." class="pos-input text-xs"></textarea>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+            <button type="button" @click="resetSection('quotation')" :disabled="busy"
+                    class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              Reset to Default
+            </button>
+            <button type="button" @click="saveSection('quotation', quotation)" :disabled="busy"
+                    class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+              Save Quotation Settings
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. WHATSAPP MESSAGE TEMPLATES -->
+        <div x-show="section === 'whatsapp'" x-cloak class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">WhatsApp Message Templates</h2>
+              <p class="text-xs text-slate-500">
+                Delivery mode:
+                <strong class="text-slate-700" x-text="EFFECTIVE.wa_cloud_ready ? 'Direct Background Send (Meta Cloud API)' : (EFFECTIVE.wa_delivery_mode === 'desktop_app' ? 'WhatsApp Desktop App' : 'WhatsApp Web Direct (Skip Landing Page)')"></strong>
+                · <a href="{% url 'settings_section' 'integrations' %}" class="font-semibold text-brand-600 hover:underline">Configure Delivery / Cloud API →</a>
+              </p>
+            </div>
+            <label class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold">
+              <input type="checkbox" x-model="flags.whatsapp" @change="saveSection('flags', {})" class="h-4 w-4 rounded text-brand-600">
+              <span>Enable Custom Messages</span>
+            </label>
+          </div>
+
+          <!-- Category Selector Pills -->
+          <div class="grid gap-1.5 sm:grid-cols-2">
+            <template x-for="tpl in waTemplates" :key="tpl.category">
+              <button type="button" @click="activeWaCat = tpl.category"
+                      class="flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition"
+                      :class="activeWaCat === tpl.category ? 'border-brand-500 bg-brand-50/80 text-brand-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'">
+                <span class="truncate font-semibold" x-text="tpl.label"></span>
+                <span class="ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                      :class="tpl.is_enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+                      x-text="tpl.is_enabled ? 'On' : 'Off'"></span>
+              </button>
+            </template>
+          </div>
+
+          <!-- Active Category Editor -->
+          <template x-if="currentWa()">
+            <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900" x-text="currentWa().label"></h3>
+                  <p class="text-[11px] text-slate-500" x-text="currentWa().description"></p>
+                </div>
+                <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                  <input type="checkbox" x-model="currentWa().is_enabled" class="h-4 w-4 rounded text-brand-600">
+                  <span>Enabled</span>
+                </label>
+              </div>
+
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label class="mb-1 block font-semibold text-slate-600">Template Title</label>
+                  <input type="text" x-model="currentWa().title" class="pos-input text-xs">
+                </div>
+                <div>
+                  <label class="mb-1 block font-semibold text-slate-600">Trigger Behavior</label>
+                  <select x-model="currentWa().trigger_mode" class="pos-input text-xs">
+                    <option value="manual">Manual Click-to-Send</option>
+                    <option value="auto_prompt">Auto Prompt After Action</option>
+                    <option value="both">Auto Prompt &amp; Manual</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Error-Proof Store Contact Override -->
+              <div class="rounded-xl border border-emerald-200 bg-white p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <p class="font-bold text-slate-800">Store Signature &amp; Number (Safe Editable Details)</p>
+                  <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Auto-filled per branch</span>
+                </div>
+                <div class="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label class="mb-1 block font-semibold text-slate-600">Store Display Name</label>
+                    <input type="text" x-model="waMeta.store_name_override" :placeholder="effName()" class="pos-input text-xs">
+                  </div>
+                  <div>
+                    <label class="mb-1 block font-semibold text-slate-600">Store Phone / WhatsApp Number</label>
+                    <input type="text" x-model="waMeta.store_phone_override" :placeholder="effPhone() || 'e.g. +91 98765 43210'" class="pos-input text-xs">
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="mb-1 block font-semibold text-slate-600">Store Website (optional)</label>
+                    <input type="text" x-model="waMeta.store_website_override" :placeholder="identity.website || 'e.g. www.Artyflakes.com'" class="pos-input text-xs">
+                  </div>
+                </div>
+              </div>
+
+              <!-- Locked Core Invoice / Payment Data Info -->
+              <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="font-bold text-slate-800">Message Sections &amp; Copy</p>
+                  <span class="text-[10px] font-medium text-slate-500">Receipt/Invoice #, Items &amp; Totals are locked to prevent errors</span>
+                </div>
+                <div x-show="currentWa().category !== 'sales_bill'">
+                  <label class="mb-1 block font-semibold text-slate-600">Opening / Header Message</label>
+                  <input type="text" x-model="currentWa().builder.greeting_text" class="pos-input text-xs"
+                         placeholder="Your purchase invoice has been generated successfully.">
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <label x-show="currentWa().category === 'sales_bill'"
+                         class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-medium text-slate-700">
+                    <input type="checkbox" x-model="currentWa().builder.show_customer_name" class="h-3.5 w-3.5 rounded text-brand-600">
+                    <span>Show Customer Name</span>
+                  </label>
+                  <label x-show="currentWa().category === 'sales_bill'"
+                         class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-medium text-slate-700">
+                    <input type="checkbox" x-model="currentWa().builder.show_website" class="h-3.5 w-3.5 rounded text-brand-600">
+                    <span>Show Website Footer</span>
+                  </label>
+                  <label x-show="currentWa().category === 'invoice_share'"
+                         class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-medium text-slate-700">
+                    <input type="checkbox" x-model="currentWa().builder.show_discount" class="h-3.5 w-3.5 rounded text-brand-600">
+                    <span>Show Discount line</span>
+                  </label>
+                  <label class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-medium text-slate-700">
+                    <input type="checkbox" x-model="currentWa().builder.show_payment_summary" class="h-3.5 w-3.5 rounded text-brand-600">
+                    <span>Show Payment / Change</span>
+                  </label>
+                  <label x-show="currentWa().category === 'sales_bill' || currentWa().category === 'invoice_share'"
+                         class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-medium text-slate-700">
+                    <input type="checkbox" x-model="currentWa().builder.show_invoice_link" class="h-3.5 w-3.5 rounded text-brand-600">
+                    <span>Show Invoice PDF Link</span>
+                  </label>
+                  <label x-show="currentWa().category !== 'sales_bill'"
+                         class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-medium text-slate-700">
+                    <input type="checkbox" x-model="currentWa().builder.show_store_phone" class="h-3.5 w-3.5 rounded text-brand-600">
+                    <span>Show Store Number</span>
+                  </label>
+                </div>
+                <div>
+                  <label class="mb-1 block font-semibold text-slate-600">Closing / Thank-You Text</label>
+                  <input type="text" x-model="currentWa().builder.closing_text" class="pos-input text-xs"
+                         placeholder="Thank you! Visit again.">
+                </div>
+              </div>
+
+              <!-- Additional Details Builder (+ Add More Details Safely) -->
+              <div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p class="font-bold text-slate-800">Additional Footer Lines / Details (Optional)</p>
+                    <p class="text-[11px] text-slate-500">Add lines like Brand tagline, Managed By, GSTIN, Return Policy, or Store Hours (leave Label blank for a plain line).</p>
+                  </div>
+                  <button type="button" @click="addWaDetail()"
+                          class="rounded-lg bg-brand-50 px-2.5 py-1.5 text-[11px] font-bold text-brand-700 hover:bg-brand-100">
+                    + Add Line
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" @click="addWaPresetDetail('', effName() + ' Brand')" class="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100">+ Brand Line</button>
+                  <button type="button" @click="addWaPresetDetail('Manage By', 'Your Company Name')" class="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100">+ Manage By</button>
+                  <button type="button" @click="addWaPresetDetail('GSTIN', effGstin())" class="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100">+ GSTIN</button>
+                  <button type="button" @click="addWaPresetDetail('Return Policy', 'Exchange within 7 days with original bill')" class="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100">+ Return Policy</button>
+                </div>
+
+                <div class="space-y-2" x-show="(currentWa().builder.extra_details || []).length > 0">
+                  <template x-for="(row, idx) in (currentWa().builder.extra_details || [])" :key="idx">
+                    <div class="flex items-center gap-2">
+                      <input type="text" x-model="row.label" placeholder="Label (e.g. GSTIN)" class="pos-input w-1/3 text-xs">
+                      <input type="text" x-model="row.value" placeholder="Value / Detail text" class="pos-input flex-1 text-xs">
+                      <button type="button" @click="removeWaDetail(idx)" class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs font-bold text-red-600 hover:bg-red-100">✕</button>
+                    </div>
+                  </template>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" @click="resetWaTemplate()" :disabled="busy"
+                          class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-600 hover:bg-slate-100">
+                    Reset Template
+                  </button>
+                </div>
+                <button type="button" @click="saveWaTemplate()" :disabled="busy"
+                        class="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                  Save Template
+                </button>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- 5. DOCUMENT APPEARANCE & BRANDING -->
+        <div x-show="section === 'branding'" x-cloak class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="border-b border-slate-100 pb-4">
+            <h2 class="text-base font-bold text-slate-900">Document Appearance &amp; Branding</h2>
+            <p class="text-xs text-slate-500">Shared identity, custom logo, colors, and typography (leaves blank fields linked to Store Info).</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+            <template x-if="identity.logo_url">
+              <img :src="identity.logo_url" alt="Document logo" class="h-14 w-14 rounded-xl border border-slate-200 bg-white object-contain p-1">
+            </template>
+            <div class="space-y-1.5">
+              <label class="block font-semibold text-slate-700">Custom Document Logo (PNG / JPG / WEBP, max 2 MB)</label>
+              <input type="file" x-ref="logoInput" accept="image/png,image/jpeg,image/webp" class="text-xs">
+              <label class="inline-flex items-center gap-1.5 text-rose-600">
+                <input type="checkbox" x-model="removeLogo" class="h-3.5 w-3.5 rounded">
+                <span>Remove custom document logo</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="grid gap-3 text-xs sm:grid-cols-2">
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Business Display Name</label>
+              <input type="text" x-model="branding.business_name" :placeholder="identity.business_name" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Branch Label</label>
+              <input type="text" x-model="branding.branch_label" :placeholder="identity.branch_label" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Phone</label>
+              <input type="text" x-model="branding.phone" :placeholder="identity.phone" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Email</label>
+              <input type="email" x-model="branding.email" :placeholder="identity.email" class="pos-input text-xs">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">GSTIN</label>
+              <input type="text" x-model="branding.gstin" :placeholder="identity.gstin" class="pos-input font-mono text-xs uppercase">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Website</label>
+              <input type="text" x-model="branding.website" :placeholder="identity.website" class="pos-input text-xs">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="mb-1 block font-semibold text-slate-600">Business Address</label>
+              <textarea rows="2" x-model="branding.address" :placeholder="identity.address" class="pos-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Logo Size</label>
+              <select x-model="branding.logo_size" class="pos-input text-xs">
+                <option value="sm">Small (28px)</option>
+                <option value="md">Medium (40px)</option>
+                <option value="lg">Large (56px)</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Font Family</label>
+              <select x-model="branding.font_family" class="pos-input text-xs">
+                <option value="sans">Modern Sans (Inter)</option>
+                <option value="mono">Thermal Mono</option>
+                <option value="serif">Classic Serif</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Primary Brand Color</label>
+              <input type="color" x-model="branding.primary_color" class="h-9 w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-1">
+            </div>
+            <div>
+              <label class="mb-1 block font-semibold text-slate-600">Coral / Accent Color</label>
+              <input type="color" x-model="branding.accent_color" class="h-9 w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-1">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+            <button type="button" @click="resetSection('branding')" :disabled="busy"
+                    class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+              Reset Branding
+            </button>
+            <button type="button" @click="saveBranding()" :disabled="busy"
+                    class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+              Save Appearance &amp; Branding
+            </button>
+          </div>
+        </div>
+
+        <!-- 6. PREVIEW & TESTING -->
+        <div x-show="section === 'preview'" x-cloak class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="border-b border-slate-100 pb-4">
+            <h2 class="text-base font-bold text-slate-900">Preview &amp; Testing</h2>
+            <p class="text-xs text-slate-500">Test document layouts and WhatsApp placeholders using sample data (creates zero real bills or messages).</p>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 text-xs">
+            <button type="button" @click="previewDocMode = 'receipt'"
+                    :class="previewDocMode === 'receipt' ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700'"
+                    class="rounded-xl border p-3 text-left font-semibold">
+              Test Bill Receipt (<span x-text="receipt.width"></span>)
+            </button>
+            <button type="button" @click="previewDocMode = 'invoice'"
+                    :class="previewDocMode === 'invoice' ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700'"
+                    class="rounded-xl border p-3 text-left font-semibold">
+              Test GST Tax Invoice (A4)
+            </button>
+            <button type="button" @click="previewDocMode = 'quotation'"
+                    :class="previewDocMode === 'quotation' ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700'"
+                    class="rounded-xl border p-3 text-left font-semibold">
+              Test Quotation / Estimate
+            </button>
+            <button type="button" @click="previewDocMode = 'whatsapp'"
+                    :class="previewDocMode === 'whatsapp' ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700'"
+                    class="rounded-xl border p-3 text-left font-semibold">
+              Test WhatsApp Template
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2 text-xs">
+            <button type="button" @click="window.print()" class="rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800">
+              Print Sample Document
+            </button>
+            <button type="button" @click="resetSection('all')" class="rounded-xl border border-red-200 bg-red-50 px-4 py-2 font-semibold text-red-700 hover:bg-red-100">
+              Restore All Factory Defaults
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sticky Live Preview Panel -->
+      <div class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 xl:sticky xl:top-5 xl:col-span-5 xl:max-h-[calc(100vh-2.5rem)]">
+        <div class="flex shrink-0 items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Live Preview</h3>
+            <p class="text-[11px] text-slate-500">Updates immediately with sample data</p>
+          </div>
+          <div class="flex gap-1 text-[11px] font-semibold">
+            <button type="button" @click="previewDocMode = 'receipt'" :class="activePreview() === 'receipt' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'" class="rounded-lg px-2 py-1">Receipt</button>
+            <button type="button" @click="previewDocMode = 'invoice'" :class="activePreview() === 'invoice' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'" class="rounded-lg px-2 py-1">Invoice</button>
+            <button type="button" @click="previewDocMode = 'quotation'" :class="activePreview() === 'quotation' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'" class="rounded-lg px-2 py-1">Quote</button>
+            <button type="button" @click="previewDocMode = 'whatsapp'" :class="activePreview() === 'whatsapp' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'" class="rounded-lg px-2 py-1">WA</button>
+          </div>
+        </div>
+
+        <div class="mt-4 min-h-0 flex-1 overflow-y-auto overflow-x-auto pr-1 max-h-[65vh] xl:max-h-none">
+        <!-- Live Receipt Preview -->
+        <div x-show="activePreview() === 'receipt'" class="flex justify-center overflow-x-auto rounded-xl bg-slate-100 p-4">
+          <div class="rounded-lg border border-slate-300 bg-white p-3 text-slate-900 shadow-sm transition-all"
+               :class="receipt.width === '58mm' ? 'w-[220px]' : receipt.width === 'A4' ? 'w-full' : 'w-[300px]'"
+               :style="`font-size:${receipt.font_size}px; font-family:${branding.font_family === 'mono' ? 'ui-monospace, monospace' : branding.font_family === 'serif' ? 'Georgia, serif' : 'Inter, sans-serif'};`">
+            <div class="pb-2" :class="receipt.header_align === 'center' ? 'text-center' : 'text-left'"
+                 :style="`border-bottom: 1px ${receipt.border_style === 'none' ? 'transparent' : receipt.border_style} #94a3b8;`">
+              <template x-if="receipt.show_logo && identity.logo_url">
+                <img :src="identity.logo_url" alt="" class="mb-1 inline-block rounded object-contain"
+                     :class="branding.logo_size === 'sm' ? 'h-7' : branding.logo_size === 'lg' ? 'h-14' : 'h-10'">
+              </template>
+              <p x-show="receipt.show_name" class="font-bold" :style="`font-size:${receipt.business_name_size}px`" x-text="effName()"></p>
+              <p x-show="receipt.show_branch && effBranch() && effBranch() !== effName()" class="text-[11px] font-semibold text-slate-600" x-text="effBranch()"></p>
+              <p x-show="receipt.show_address && effAddr()" class="text-[11px] text-slate-600" x-text="effAddr()"></p>
+              <p x-show="receipt.show_contact && effPhone()" class="text-[11px] text-slate-600" x-text="'Ph: ' + effPhone()"></p>
+              <p x-show="receipt.show_gstin && effGstin()" class="text-[11px] text-slate-600" x-text="'GSTIN: ' + effGstin()"></p>
+              <p x-show="receipt.header_text" class="mt-1 whitespace-pre-line text-[11px] italic text-slate-600" x-text="receipt.header_text"></p>
+              <p class="mt-1 text-[11px] text-slate-600">
+                <span x-show="receipt.show_invoice_no">INV/26-27/0104</span>
+                <span x-show="receipt.show_datetime"> · 30 Dec 2026 04:15 PM</span>
+              </p>
+              <p x-show="receipt.show_cashier" class="text-[11px] text-slate-600">Cashier: Nirmit</p>
+              <p x-show="receipt.show_customer_name" class="text-[11px] text-slate-600">
+                Customer: Aarav Patel <span x-show="receipt.show_customer_phone">(9876543210)</span>
+              </p>
+            </div>
+
+            <div class="space-y-1.5 py-2" :style="`border-bottom: 1px ${receipt.border_style === 'none' ? 'transparent' : receipt.border_style} #94a3b8;`">
+              <div class="flex justify-between gap-2">
+                <div>
+                  <span class="font-medium">Epoxy Resin 1kg</span>
+                  <span x-show="receipt.show_sku" class="text-[10px] text-slate-500"> [RES-101]</span>
+                  <span x-show="receipt.show_hsn" class="text-[10px] text-slate-500"> HSN:3907</span>
+                  <p class="text-[10px] text-slate-500">
+                    <span x-show="receipt.show_qty">1 × </span><span x-show="receipt.show_unit_price">₹1000.00</span>
+                  </p>
+                </div>
+                <span class="font-semibold">₹1000.00</span>
+              </div>
+              <div class="flex justify-between gap-2">
+                <div>
+                  <span class="font-medium">Coaster Mould</span>
+                  <span x-show="receipt.show_sku" class="text-[10px] text-slate-500"> [MLD-04]</span>
+                  <p class="text-[10px] text-slate-500">
+                    <span x-show="receipt.show_qty">2 × </span><span x-show="receipt.show_unit_price">₹250.00</span>
+                  </p>
+                </div>
+                <span class="font-semibold">₹500.00</span>
+              </div>
+            </div>
+
+            <div class="space-y-1 pt-2 text-[11px]">
+              <div x-show="receipt.show_subtotal" class="flex justify-between"><span>Subtotal</span><span>₹1500.00</span></div>
+              <div x-show="receipt.show_discount" class="flex justify-between text-emerald-700"><span>Discount</span><span>-₹50.00</span></div>
+              <div x-show="receipt.show_tax_breakdown" class="flex justify-between"><span>GST</span><span>₹221.19</span></div>
+              <div x-show="receipt.show_cgst_sgst_igst" class="flex justify-between text-[10px] text-slate-500"><span>CGST 9% + SGST 9%</span><span>₹110.59 + ₹110.60</span></div>
+              <div x-show="receipt.show_grand_total" class="flex justify-between border-t border-slate-400 pt-1 text-sm" :class="receipt.bold_totals && 'font-bold'">
+                <span>Total</span><span>₹1450.00</span>
+              </div>
+              <div x-show="receipt.show_amount_received" class="flex justify-between">
+                <span>Received <span x-show="receipt.show_payment_method">(UPI)</span></span><span>₹1500.00</span>
+              </div>
+              <div x-show="receipt.show_change" class="flex justify-between font-semibold"><span>Change</span><span>₹50.00</span></div>
+              <div x-show="receipt.show_previous_balance" class="flex justify-between text-[10px] text-slate-500"><span>Customer Balance</span><span>₹0.00</span></div>
+              <div x-show="receipt.show_loyalty_points" class="flex justify-between text-[10px] text-indigo-700"><span>Loyalty Earned</span><span>+14 pts</span></div>
+            </div>
+
+            <div x-show="receipt.show_barcode" class="my-2 flex flex-col items-center">
+              <div class="h-6 w-36 bg-[repeating-linear-gradient(90deg,#0f172a_0_2px,#fff_2px_4px,#0f172a_4px_5px,#fff_5px_8px)]"></div>
+              <span class="font-mono text-[9px] text-slate-500">INV/26-27/0104</span>
+            </div>
+            <p x-show="receipt.footer_text" class="mt-2 whitespace-pre-line text-[10px] text-slate-600" :class="receipt.footer_align === 'center' ? 'text-center' : 'text-left'" x-text="receipt.footer_text"></p>
+            <p x-show="receipt.thank_you_message" class="mt-1 font-semibold text-[11px]" :class="receipt.footer_align === 'center' ? 'text-center' : 'text-left'" x-text="receipt.thank_you_message"></p>
+          </div>
+        </div>
+
+        <!-- Live GST Invoice Preview -->
+        <div x-show="activePreview() === 'invoice'" class="overflow-x-auto rounded-xl bg-slate-100 p-4">
+          <div class="rounded-lg border border-slate-300 bg-white p-4 text-[11px] text-slate-900 shadow-sm"
+               :style="`font-family:${invoice.font_family === 'mono' ? 'ui-monospace, monospace' : invoice.font_family === 'serif' ? 'Georgia, serif' : 'Inter, sans-serif'};`">
+            <div class="flex items-start justify-between gap-2 pb-3"
+                 :class="invoice.header_layout === 'centered' ? 'flex-col items-center text-center' : ''"
+                 :style="`border-bottom: 2px solid ${invoice.primary_color};`">
+              <div>
+                <img x-show="invoice.show_logo && identity.logo_url" :src="identity.logo_url" class="mb-1 h-9 rounded object-contain">
+                <p x-show="invoice.show_name" class="text-sm font-bold" :style="`color:${invoice.secondary_color}`" x-text="identity.legal_name || effName()"></p>
+                <p x-show="effBranch() && effBranch() !== (identity.legal_name || effName())" class="text-[10px] font-semibold text-slate-600" x-text="'Branch: ' + effBranch()"></p>
+                <p x-show="invoice.show_address && effAddr()" class="text-[10px] text-slate-600" x-text="effAddr()"></p>
+                <p x-show="invoice.show_contact && effPhone()" class="text-[10px] text-slate-600" x-text="'Ph: ' + effPhone()"></p>
+                <p x-show="invoice.show_gstin && effGstin()" class="text-[10px] font-semibold text-slate-700" x-text="'GSTIN: ' + effGstin()"></p>
+              </div>
+              <div :class="invoice.header_layout === 'centered' ? 'text-center' : 'text-right'">
+                <span class="rounded px-2 py-0.5 text-[10px] font-bold text-white" :style="`background:${invoice.primary_color}`" x-text="invoice.invoice_title"></span>
+                <p x-show="invoice.show_invoice_no" class="mt-1 font-bold">INV/26-27/0104</p>
+                <p x-show="invoice.show_invoice_date" class="text-[10px] text-slate-500">30 Dec 2026</p>
+                <p x-show="invoice.show_place_of_supply" class="text-[10px] text-slate-500">POS: 24-Gujarat</p>
+              </div>
+            </div>
+            <div x-show="invoice.show_billing_address" class="mt-2 rounded border border-slate-200 p-2 text-[10px]">
+              <strong>Bill To:</strong> Aarav Patel <span x-show="invoice.show_customer_gstin">· GSTIN: 24AABCU9603R1ZM</span>
+            </div>
+            <table class="mt-2 w-full border-collapse text-[10px]">
+              <thead>
+                <tr class="text-left text-white" :style="`background:${invoice.secondary_color}`">
+                  <th class="p-1.5">Item</th>
+                  <th x-show="invoice.show_hsn" class="p-1.5">HSN</th>
+                  <th class="p-1.5 text-right">Taxable</th>
+                  <th class="p-1.5 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="border-b border-slate-200">
+                  <td class="p-1.5">Epoxy Resin 1kg × 1</td>
+                  <td x-show="invoice.show_hsn" class="p-1.5">390730</td>
+                  <td class="p-1.5 text-right">₹1228.81</td>
+                  <td class="p-1.5 text-right font-bold">₹1450.00</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="mt-2 flex justify-between gap-2 text-[10px]">
+              <p x-show="invoice.show_amount_in_words" class="text-slate-500">One Thousand Four Hundred Fifty Rupees Only</p>
+              <div class="text-right font-bold">
+                <p x-show="invoice.show_cgst">CGST: ₹110.59 · SGST: ₹110.60</p>
+                <p x-show="invoice.show_grand_total" class="text-xs" :style="`color:${invoice.primary_color}`">Grand Total: ₹1450.00</p>
+              </div>
+            </div>
+            <div x-show="invoice.show_bank_details && invoice.bank_details" class="mt-2 rounded bg-slate-50 p-1.5 text-[9.5px] whitespace-pre-line" x-text="invoice.bank_details"></div>
+            <div x-show="invoice.show_signature && invoice.signature_placement !== 'none'" class="mt-4 flex" :class="invoice.signature_placement === 'left' ? 'justify-start' : 'justify-end'">
+              <div class="border-t border-slate-400 pt-1 text-[9.5px] font-semibold" x-text="invoice.authorized_signature_label"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Quotation Preview -->
+        <div x-show="activePreview() === 'quotation'" class="overflow-x-auto rounded-xl bg-slate-100 p-4">
+          <div class="rounded-lg border border-slate-300 bg-white p-4 text-[11px] text-slate-900 shadow-sm">
+            <div class="flex items-start justify-between border-b-2 pb-2" :style="`border-color:${quotation.primary_color}`">
+              <div>
+                <p class="font-bold text-sm" x-text="effName()"></p>
+                <p x-show="quotation.show_business_info && effBranch() && effBranch() !== effName()" class="text-[10px] font-semibold text-slate-600" x-text="effBranch()"></p>
+                <p x-show="quotation.show_business_info && effAddr()" class="text-[10px] text-slate-500" x-text="effAddr()"></p>
+                <p x-show="quotation.show_business_info && effPhone()" class="text-[10px] text-slate-500" x-text="'Ph: ' + effPhone()"></p>
+                <p x-show="quotation.show_business_info && effGstin()" class="text-[10px] text-slate-500" x-text="'GSTIN: ' + effGstin()"></p>
+              </div>
+              <div class="text-right">
+                <p class="font-bold text-xs" :style="`color:${quotation.primary_color}`" x-text="quotation.title"></p>
+                <p class="text-[10px] text-slate-500" x-text="quotation.prefix + '-0012 · Valid ' + quotation.validity_days + ' days'"></p>
+              </div>
+            </div>
+            <p x-show="quotation.header_text" class="mt-1.5 text-[10px] italic text-slate-500" x-text="quotation.header_text"></p>
+            <div class="mt-2 rounded border border-slate-200 p-2 text-[10px]" x-show="quotation.show_customer">
+              <strong>Prepared for:</strong> Aarav Patel
+            </div>
+            <div class="mt-2 flex justify-between border-b border-slate-200 py-1.5 text-[10px]">
+              <span>Epoxy Resin 1kg × 2</span><span class="font-bold">₹2,000.00</span>
+            </div>
+            <p x-show="quotation.show_terms && quotation.terms_text" class="mt-2 whitespace-pre-line text-[9.5px] text-slate-500" x-text="quotation.terms_text"></p>
+            <p x-show="quotation.show_notes && quotation.notes_text" class="mt-1 whitespace-pre-line text-[9.5px] text-slate-600" x-text="quotation.notes_text"></p>
+            <div x-show="quotation.show_signature" class="mt-4 flex justify-end">
+              <span class="border-t border-slate-400 pt-1 text-[9.5px] font-semibold" x-text="quotation.authorized_signature_label"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live WhatsApp Preview -->
+        <div x-show="activePreview() === 'whatsapp'" class="space-y-3">
+          <div class="rounded-xl border border-emerald-200 bg-[#e7ffdb] p-4 shadow-xs">
+            <div class="mb-2 flex items-center justify-between text-[10px] font-bold text-emerald-800">
+              <span x-text="currentWa()?.title || 'WhatsApp Preview'"></span>
+              <span x-text="renderedWaPreview().length + ' chars'"></span>
+            </div>
+            <p class="whitespace-pre-wrap text-xs leading-relaxed text-slate-900" x-text="renderedWaPreview()"></p>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <button type="button" @click="copyWaPreview()"
+                    class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-semibold text-slate-700 hover:bg-slate-50">
+              Copy Message
+            </button>
+            <span class="text-[11px] text-slate-400">Sample data only — does not send real messages</span>
+          </div>
+        </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Print Sample Document Container (used only by Preview & Testing "Print Sample Document") -->
+<div id="doc-studio-print-sample" class="hidden print:block mx-auto max-w-xl p-4 text-xs text-slate-900">
+  <h2 class="text-base font-bold">{{ store.name }} · Sample Print Preview</h2>
+  <p class="mt-1 text-slate-600">Sample Invoice: INV/26-27/0104 · Total: ₹1450.00</p>
+</div>
+
+<script>
+const EFFECTIVE = {{ effective_json|safe }};
+const INIT_WA = {{ wa_templates_json|safe }};
+const INIT_TPLS = {{ saved_templates_json|safe }};
+const RECEIPT_PRESETS = {{ receipt_presets_json|safe }};
+const INVOICE_PRESETS = {{ invoice_presets_json|safe }};
+const WA_SAMPLE = {{ wa_sample_ctx_json|safe }};
+const DEFAULTS = {{ defaults_json|safe }};
+
+function docStudio() {
+  return {
+    section: "{{ active_section }}",
+    previewDocMode: "",
+    busy: false,
+    toast: { ok: true, msg: "" },
+    flags: { ...EFFECTIVE.flags },
+    branding: { ...EFFECTIVE.branding },
+    identity: { ...EFFECTIVE.identity },
+    receipt: { ...EFFECTIVE.receipt },
+    invoice: { ...EFFECTIVE.invoice },
+    quotation: { ...EFFECTIVE.quotation },
+    waTemplates: INIT_WA,
+    waMeta: {
+      store_name_override: (EFFECTIVE.wa_meta && EFFECTIVE.wa_meta.store_name_override) || "",
+      store_phone_override: (EFFECTIVE.wa_meta && EFFECTIVE.wa_meta.store_phone_override) || "",
+      store_website_override: (EFFECTIVE.wa_meta && EFFECTIVE.wa_meta.store_website_override) || "",
+    },
+    activeWaCat: "sales_bill",
+    savedTemplates: INIT_TPLS,
+    selectedTplId: { receipt: "", invoice: "", quotation: "" },
+    receiptPresets: RECEIPT_PRESETS,
+    invoicePresets: INVOICE_PRESETS,
+    removeLogo: false,
+
+    receiptFields: [
+      { key: "show_logo", label: "Business logo" },
+      { key: "show_name", label: "Business name" },
+      { key: "show_address", label: "Address" },
+      { key: "show_contact", label: "Contact info" },
+      { key: "show_gstin", label: "GSTIN" },
+      { key: "show_branch", label: "Branch info" },
+      { key: "show_customer_name", label: "Customer name" },
+      { key: "show_customer_phone", label: "Customer phone" },
+      { key: "show_cashier", label: "Cashier name" },
+      { key: "show_invoice_no", label: "Invoice #" },
+      { key: "show_datetime", label: "Date & time" },
+      { key: "show_sku", label: "Product SKU" },
+      { key: "show_barcode", label: "Barcode" },
+      { key: "show_hsn", label: "HSN / SAC" },
+      { key: "show_qty", label: "Quantity" },
+      { key: "show_unit_price", label: "Unit price" },
+      { key: "show_discount", label: "Discount" },
+      { key: "show_tax_breakdown", label: "Tax total" },
+      { key: "show_cgst_sgst_igst", label: "CGST/SGST/IGST" },
+      { key: "show_subtotal", label: "Subtotal" },
+      { key: "show_grand_total", label: "Grand total" },
+      { key: "show_amount_received", label: "Amount received" },
+      { key: "show_change", label: "Balance / Change" },
+      { key: "show_payment_method", label: "Payment method" },
+      { key: "show_previous_balance", label: "Previous balance" },
+      { key: "show_loyalty_points", label: "Loyalty points" },
+    ],
+
+    invoiceFields: [
+      { key: "show_logo", label: "Business logo" },
+      { key: "show_name", label: "Business name" },
+      { key: "show_address", label: "Address" },
+      { key: "show_gstin", label: "Supplier GSTIN" },
+      { key: "show_contact", label: "Contact info" },
+      { key: "show_invoice_no", label: "Invoice number" },
+      { key: "show_invoice_date", label: "Invoice date" },
+      { key: "show_due_date", label: "Due date" },
+      { key: "show_billing_address", label: "Billing address" },
+      { key: "show_shipping_address", label: "Shipping address" },
+      { key: "show_customer_gstin", label: "Customer GSTIN" },
+      { key: "show_place_of_supply", label: "Place of supply" },
+      { key: "show_hsn", label: "HSN / SAC" },
+      { key: "show_taxable", label: "Taxable value" },
+      { key: "show_cgst", label: "CGST" },
+      { key: "show_sgst", label: "SGST" },
+      { key: "show_igst", label: "IGST" },
+      { key: "show_discount", label: "Discount" },
+      { key: "show_total_tax", label: "Total tax" },
+      { key: "show_grand_total", label: "Grand total" },
+      { key: "show_amount_in_words", label: "Amount in words" },
+      { key: "show_payment_details", label: "Payment details" },
+      { key: "show_bank_details", label: "Bank details" },
+      { key: "show_signature", label: "Authorized sign" },
+    ],
+
+    quotationFields: [
+      { key: "show_logo", label: "Business logo" },
+      { key: "show_business_info", label: "Business info" },
+      { key: "show_customer", label: "Customer details" },
+      { key: "show_sku", label: "Product SKU" },
+      { key: "show_discount", label: "Discount" },
+      { key: "show_tax", label: "Tax / GST" },
+      { key: "show_terms", label: "Terms & conditions" },
+      { key: "show_notes", label: "Custom notes" },
+      { key: "show_signature", label: "Signature block" },
+    ],
+
+    notify(msg, ok = true) {
+      this.toast = { ok, msg };
+      if (ok) setTimeout(() => { if (this.toast.msg === msg) this.toast.msg = ""; }, 4000);
+    },
+
+    switchSection(k) {
+      this.section = k;
+      this.previewDocMode = "";
+      history.replaceState(null, "", "{% url 'document_customization' %}section/" + k + "/?store={{ store.pk }}");
+    },
+
+    async switchStore(id) {
+      const fd = new FormData();
+      fd.append("store_id", id);
+      try {
+        await fetch("{% url 'global_store_switch' %}", {
+          method: "POST",
+          headers: { "X-CSRFToken": "{{ csrf_token }}" },
+          body: fd,
+        });
+      } catch (_e) {}
+      window.location.href = "{% url 'document_customization' %}section/" + encodeURIComponent(this.section) + "/?store=" + encodeURIComponent(id);
+    },
+
+    activePreview() {
+      if (this.previewDocMode) return this.previewDocMode;
+      if (this.section === "invoice") return "invoice";
+      if (this.section === "quotation") return "quotation";
+      if (this.section === "whatsapp") return "whatsapp";
+      return "receipt";
+    },
+
+    effName() { return this.branding.business_name || this.identity.business_name; },
+    effAddr() { return this.branding.address || this.identity.address; },
+    effPhone() { return this.branding.phone || this.identity.phone; },
+    effGstin() { return this.branding.gstin || this.identity.gstin; },
+    effBranch() { return this.branding.branch_label || this.identity.branch_label; },
+
+    templatesFor(docType) {
+      return this.savedTemplates.filter(t => t.doc_type === docType);
+    },
+
+    applyReceiptPreset(key) {
+      const p = this.receiptPresets[key];
+      if (!p) return;
+      this.receipt = { ...this.receipt, ...p.config };
+    },
+
+    applyInvoicePreset(key) {
+      const p = this.invoicePresets[key];
+      if (!p) return;
+      this.invoice = { ...this.invoice, ...p.config };
+    },
+
+    applySavedTemplate(docType, id) {
+      const t = this.savedTemplates.find(x => String(x.id) === String(id));
+      if (!t) return;
+      if (docType === "receipt") this.receipt = { ...this.receipt, ...t.config };
+      else if (docType === "invoice") this.invoice = { ...this.invoice, ...t.config };
+      else this.quotation = { ...this.quotation, ...t.config };
+    },
+
+    _syncEffective(data) {
+      if (!data.effective) return;
+      this.flags = { ...data.effective.flags };
+      this.branding = { ...data.effective.branding };
+      this.identity = { ...data.effective.identity };
+      this.receipt = { ...data.effective.receipt };
+      this.invoice = { ...data.effective.invoice };
+      this.quotation = { ...data.effective.quotation };
+      if (data.effective.wa_meta) {
+        this.waMeta = {
+          store_name_override: data.effective.wa_meta.store_name_override || "",
+          store_phone_override: data.effective.wa_meta.store_phone_override || "",
+          store_website_override: data.effective.wa_meta.store_website_override || "",
+        };
+      }
+    },
+
+    async saveSection(section, cfgObj) {
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'doc_custom_save' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify({ store_id: "{{ store.pk }}", section, config: cfgObj, flags: this.flags }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Unable to save settings.");
+        this._syncEffective(data);
+        this.notify(data.message, true);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async saveBranding() {
+      this.busy = true;
+      try {
+        const fd = new FormData();
+        fd.append("store_id", "{{ store.pk }}");
+        fd.append("section", "branding");
+        fd.append("payload", JSON.stringify(this.branding));
+        if (this.removeLogo) fd.append("remove_logo", "1");
+        if (this.$refs.logoInput?.files?.length) {
+          fd.append("custom_logo", this.$refs.logoInput.files[0]);
+        }
+        const res = await fetch("{% url 'doc_custom_save' %}", {
+          method: "POST",
+          headers: { "X-CSRFToken": "{{ csrf_token }}" },
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Unable to save branding.");
+        this._syncEffective(data);
+        this.removeLogo = false;
+        if (this.$refs.logoInput) this.$refs.logoInput.value = "";
+        this.notify(data.message, true);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async resetSection(section) {
+      if (section === "all" && !confirm("Restore all document customization sections to factory defaults?")) return;
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'doc_custom_reset' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify({ store_id: "{{ store.pk }}", section }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Reset failed.");
+        this._syncEffective(data);
+        this.notify(data.message, true);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async saveAsTemplate(docType) {
+      const name = prompt("Template name:");
+      if (!name || !name.trim()) return;
+      const cfg = docType === "receipt" ? this.receipt : docType === "invoice" ? this.invoice : this.quotation;
+      await this._tplPost({ store_id: "{{ store.pk }}", action: "save", doc_type: docType, name: name.trim(), config: cfg, preset_key: cfg.template_preset || "" });
+    },
+
+    async templateAction(docType, action) {
+      const id = this.selectedTplId[docType];
+      if (!id) return;
+      if (action === "delete" && !confirm("Delete this saved template?")) return;
+      let name = "";
+      if (action === "rename") {
+        name = prompt("New template name:");
+        if (!name || !name.trim()) return;
+      }
+      await this._tplPost({ store_id: "{{ store.pk }}", action, doc_type: docType, template_id: id, name: name.trim() });
+      if (action === "delete") this.selectedTplId[docType] = "";
+    },
+
+    async _tplPost(body) {
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'doc_template_manage' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Template action failed.");
+        if (data.templates) this.savedTemplates = data.templates;
+        this._syncEffective(data);
+        this.notify(data.message, true);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    currentWa() {
+      return this.waTemplates.find(t => t.category === this.activeWaCat) || this.waTemplates[0];
+    },
+
+    addWaDetail() {
+      const cur = this.currentWa();
+      if (!cur) return;
+      if (!cur.builder.extra_details) cur.builder.extra_details = [];
+      if (cur.builder.extra_details.length >= 10) return this.notify("Maximum 10 extra details allowed.", false);
+      cur.builder.extra_details.push({ label: "", value: "" });
+    },
+
+    addWaPresetDetail(label, val) {
+      const cur = this.currentWa();
+      if (!cur) return;
+      if (!cur.builder.extra_details) cur.builder.extra_details = [];
+      if (cur.builder.extra_details.length >= 10) return this.notify("Maximum 10 extra details allowed.", false);
+      cur.builder.extra_details.push({ label, value: String(val || "").replace(/\n+/g, ", ") });
+    },
+
+    removeWaDetail(idx) {
+      const cur = this.currentWa();
+      if (cur && cur.builder.extra_details) cur.builder.extra_details.splice(idx, 1);
+    },
+
+    compileWaPreviewBody(cur) {
+      const b = cur.builder || {};
+      const DIV = "━━━━━━━━━━━━━━━";
+      const cat = cur.category;
+      const storeName = this.waMeta.store_name_override || this.effName();
+      const storePhone = this.waMeta.store_phone_override || this.effPhone() || WA_SAMPLE.store_phone;
+      const storeWeb = this.waMeta.store_website_override || this.identity.website || WA_SAMPLE.store_website;
+      const rows = (b.extra_details || []).filter(r => (r.label || "").trim() || (r.value || "").trim());
+
+      if (cat === "sales_bill") {
+        const hdr = [storeName];
+        if (this.effAddr()) hdr.push(this.effAddr());
+        if (storePhone) hdr.push("Phone: " + storePhone);
+        if (storeWeb) hdr.push(storeWeb);
+
+        const meta = [
+          "Receipt No.: " + WA_SAMPLE.invoice_number,
+          "Date & Time: " + WA_SAMPLE.invoice_date,
+          "User: " + WA_SAMPLE.cashier_name,
+        ];
+        if (b.show_customer_name) meta.push("Customer: " + WA_SAMPLE.customer_name);
+
+        const totals = [
+          "Items count: " + WA_SAMPLE.items_count,
+          "Subtotal: ₹" + WA_SAMPLE.subtotal,
+          "TOTAL: ₹" + WA_SAMPLE.total_amount,
+        ];
+        if (b.show_payment_summary !== false) {
+          totals.push(WA_SAMPLE.payment_breakdown, "Paid amount: ₹" + WA_SAMPLE.paid_amount, "Change: ₹" + WA_SAMPLE.change_amount);
+        }
+
+        const ftr = [b.closing_text || "Thank you! Visit again."];
+        if (b.show_website !== false && storeWeb) ftr.push("Our Website\n" + storeWeb);
+        if (rows.length) {
+          ftr.push(rows.map(r => (r.label && r.value ? `${r.label}: ${r.value}` : (r.value || r.label))).join("\n"));
+        }
+        if (b.show_invoice_link) ftr.push("Invoice PDF: " + WA_SAMPLE.invoice_link);
+
+        return hdr.join("\n")
+          + "\n\n" + meta.join("\n")
+          + "\n\n----------------------------------------\n"
+          + WA_SAMPLE.items_breakdown
+          + "\n----------------------------------------\n"
+          + totals.join("\n")
+          + "\n\n" + ftr.join("\n\n");
+      }
+
+      const sig = storeName + (b.show_store_phone !== false ? ("\n" + storePhone) : "");
+      let extras = "";
+      if (rows.length) {
+        extras = `\n\n${DIV}\nℹ️ ADDITIONAL DETAILS\n\n` + rows.map(r => (r.label && r.value ? `${r.label}: ${r.value}` : (r.value || r.label))).join("\n");
+      }
+
+      if (cat === "invoice_share") {
+        let out = `Thank you for shopping with ${storeName}! 💚\n\nDear ${WA_SAMPLE.customer_name},\n\n${b.greeting_text || "Please find your GST tax invoice details below."}`;
+        out += `\n\n${DIV}\n🧾 INVOICE DETAILS\n\nInvoice No: ${WA_SAMPLE.invoice_number}\nDate: ${WA_SAMPLE.invoice_date}\nTotal Amount: ₹${WA_SAMPLE.total_amount}`;
+        if (b.show_discount !== false) out += `\nDiscount: ₹${WA_SAMPLE.discount}`;
+        if (b.show_payment_summary !== false) {
+          out += `\n\n${DIV}\n💳 PAYMENT SUMMARY\n\nPaid Amount: ₹${WA_SAMPLE.paid_amount}\nBalance Due: ₹${WA_SAMPLE.balance_due}\nPayment Status: ${WA_SAMPLE.payment_status}`;
+        }
+        if (b.show_invoice_link !== false) {
+          out += `\n\n${DIV}\n📄 View / Download Invoice\n${WA_SAMPLE.invoice_link}`;
+        }
+        out += `${extras}\n\n${b.closing_text || "Thank you for choosing us! We truly appreciate your support."}\n\n${sig}`;
+        return out;
+      }
+
+      const ctx = {
+        ...WA_SAMPLE,
+        store_name: storeName,
+        store_phone: storePhone,
+        store_address: (this.effAddr() || WA_SAMPLE.store_address).replace(/\n+/g, ", "),
+        business_name: storeName,
+        business_phone: storePhone,
+        business_address: (this.effAddr() || WA_SAMPLE.business_address).replace(/\n+/g, ", "),
+      };
+      let rendered = String(cur.body || "").replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, k) => (ctx[k] !== undefined ? ctx[k] : ""));
+      if (extras && !rendered.includes("ℹ️ ADDITIONAL DETAILS")) rendered += extras;
+      return rendered;
+    },
+
+    renderedWaPreview() {
+      const cur = this.currentWa();
+      if (!cur) return "";
+      return this.compileWaPreviewBody(cur);
+    },
+
+    async copyWaPreview() {
+      try {
+        await navigator.clipboard.writeText(this.renderedWaPreview());
+        this.notify("Copied WhatsApp message preview.", true);
+      } catch {
+        this.notify("Unable to access clipboard.", false);
+      }
+    },
+
+    async saveWaTemplate() {
+      const cur = this.currentWa();
+      if (!cur) return;
+      await this._waPost({
+        store_id: "{{ store.pk }}",
+        action: "save",
+        mode: "structured",
+        category: cur.category,
+        title: cur.title,
+        is_enabled: cur.is_enabled,
+        trigger_mode: cur.trigger_mode,
+        store_name_override: this.waMeta.store_name_override || "",
+        store_phone_override: this.waMeta.store_phone_override || "",
+        store_website_override: this.waMeta.store_website_override || "",
+        builder: cur.builder,
+      });
+    },
+
+    async resetWaTemplate() {
+      const cur = this.currentWa();
+      if (!cur) return;
+      await this._waPost({ store_id: "{{ store.pk }}", action: "reset", category: cur.category });
+    },
+
+    async _waPost(body) {
+      this.busy = true;
+      try {
+        const res = await fetch("{% url 'doc_whatsapp_save' %}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Unable to save template.");
+        if (data.wa_templates) this.waTemplates = data.wa_templates;
+        this._syncEffective(data);
+        this.notify(data.message, true);
+      } catch (e) {
+        this.notify(e.message, false);
+      } finally {
+        this.busy = false;
+      }
+    },
+  };
+}
+</script>
+{% endblock %}

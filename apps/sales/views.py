@@ -21,6 +21,12 @@ from apps.catalog.views import require_shop
 from apps.gst.exports import build_gst_invoice_pdf
 from apps.gst.services import amount_in_words_inr
 from apps.parties.models import Customer
+from apps.settings_app.doc_services import (
+    build_whatsapp_share_url,
+    get_effective_doc_config,
+    render_sale_whatsapp_message,
+    send_whatsapp_cloud_message,
+)
 from apps.settings_app.models import StoreSettings
 from apps.tenants.models import Store
 from .models import Sale
@@ -41,7 +47,7 @@ def _stock_warnings(sale):
     return warnings
 
 
-def _serialize_sale(sale, received, change):
+def _serialize_sale(sale, received, change, request=None):
     change_str = f"{change:.2f}"
     detail_url = reverse("sale_detail", args=[sale.pk])
     if change > 0:
@@ -56,6 +62,13 @@ def _serialize_sale(sale, received, change):
 
     store = sale.store or Store.for_shop(sale.shop)
     cfg = StoreSettings.for_store(store)
+    doc_cfg = get_effective_doc_config(sale.shop, store)
+    rcpt = doc_cfg["receipt"]
+    ident = doc_cfg["identity"]
+    wa_text, wa_url, wa_tpl = render_sale_whatsapp_message(
+        sale, category="sales_bill", store=store, fallback_text=_sale_receipt_text(sale),
+        request=request, received=received, change=change,
+    )
 
     return {
         "id": sale.pk,
@@ -63,32 +76,63 @@ def _serialize_sale(sale, received, change):
         "created_at": timezone.localtime(sale.created_at).strftime("%d %b %Y, %I:%M %p"),
         "detail_url": detail_url,
         "cashier": sale.user.get_full_name() or sale.user.username,
-        "barcode_svg": code128b_svg(sale.invoice_no, height=42, bar_width=1) if cfg.rcpt_show_barcode else "",
+        "barcode_svg": code128b_svg(sale.invoice_no, height=42, bar_width=1) if rcpt["show_barcode"] else "",
         "shop": {
-            "name": cfg.display_name or store.name or sale.shop.name,
-            "phone": store.phone or sale.shop.phone,
-            "gst_no": store.gst_no or sale.shop.gst_no,
-            "address": store.address or sale.shop.address,
-            "logo_url": store.logo.url if store.logo else "",
+            "name": ident["business_name"],
+            "branch": ident["branch_label"],
+            "phone": ident["phone"],
+            "email": ident["email"],
+            "gst_no": ident["gstin"],
+            "address": ident["address"],
+            "website": ident["website"],
+            "logo_url": ident["logo_url"],
         },
         "receipt_cfg": {
-            "width": cfg.receipt_width,
-            "show_logo": cfg.rcpt_show_logo,
-            "show_name": cfg.rcpt_show_name,
-            "show_address": cfg.rcpt_show_address,
-            "show_phone": cfg.rcpt_show_phone,
-            "show_gstin": cfg.rcpt_show_gstin,
-            "header": cfg.receipt_header,
-            "footer": cfg.receipt_footer,
-            "thank_you": cfg.receipt_thank_you,
-            "show_cashier": cfg.rcpt_show_cashier,
-            "show_customer": cfg.rcpt_show_customer,
-            "show_sku": cfg.rcpt_show_sku,
-            "show_discount": cfg.rcpt_show_discount,
-            "show_tax": cfg.rcpt_show_tax,
-            "show_payment": cfg.rcpt_show_payment,
-            "show_change": cfg.rcpt_show_change,
+            "width": rcpt["width"],
+            "font_size": rcpt["font_size"],
+            "business_name_size": rcpt["business_name_size"],
+            "header_align": rcpt["header_align"],
+            "footer_align": rcpt["footer_align"],
+            "line_spacing": rcpt["line_spacing"],
+            "border_style": rcpt["border_style"],
+            "bold_totals": rcpt["bold_totals"],
+            "logo_size": doc_cfg["branding"]["logo_size"],
+            "font_family": doc_cfg["branding"]["font_family"],
+            "show_logo": rcpt["show_logo"],
+            "show_name": rcpt["show_name"],
+            "show_branch": rcpt["show_branch"],
+            "show_address": rcpt["show_address"],
+            "show_phone": rcpt["show_contact"],
+            "show_gstin": rcpt["show_gstin"],
+            "header": rcpt["header_text"],
+            "footer": rcpt["footer_text"],
+            "thank_you": rcpt["thank_you_message"],
+            "show_cashier": rcpt["show_cashier"],
+            "show_customer": rcpt["show_customer_name"],
+            "show_customer_phone": rcpt["show_customer_phone"],
+            "show_invoice_no": rcpt["show_invoice_no"],
+            "show_datetime": rcpt["show_datetime"],
+            "show_sku": rcpt["show_sku"],
+            "show_hsn": rcpt["show_hsn"],
+            "show_qty": rcpt["show_qty"],
+            "show_unit_price": rcpt["show_unit_price"],
+            "show_subtotal": rcpt["show_subtotal"],
+            "show_grand_total": rcpt["show_grand_total"],
+            "show_discount": rcpt["show_discount"],
+            "show_tax": rcpt["show_tax_breakdown"],
+            "show_cgst_sgst_igst": rcpt["show_cgst_sgst_igst"],
+            "show_payment": rcpt["show_amount_received"],
+            "show_payment_method": rcpt["show_payment_method"],
+            "show_change": rcpt["show_change"],
+            "show_previous_balance": rcpt["show_previous_balance"],
+            "show_loyalty_points": rcpt["show_loyalty_points"],
         },
+        "whatsapp_url": wa_url,
+        "whatsapp_send_url": reverse("sale_whatsapp_send", args=[sale.pk]),
+        "whatsapp_mode": doc_cfg.get("wa_delivery_mode", "web_direct"),
+        "whatsapp_cloud_ready": bool(doc_cfg.get("wa_cloud_ready")),
+        "whatsapp_text": wa_text,
+        "whatsapp_auto_prompt": bool(wa_tpl.get("trigger_mode") in ("auto_prompt", "both")),
         "customer": {
             "id": sale.customer.pk,
             "name": sale.customer.name,
@@ -101,6 +145,7 @@ def _serialize_sale(sale, received, change):
             {
                 "name": item.product.name,
                 "sku": item.product.sku,
+                "hsn": item.hsn_code or item.product.hsn_code,
                 "barcode": item.product.barcode,
                 "qty": f"{item.qty.normalize():f}".rstrip("0").rstrip(".") or "0",
                 "unit_price": f"{item.price:.2f}",
@@ -154,7 +199,7 @@ def checkout(request):
             .prefetch_related("items__product", "payments")
             .get(pk=sale.pk)
         )
-        return JsonResponse(_serialize_sale(sale, received, change))
+        return JsonResponse(_serialize_sale(sale, received, change, request=request))
     except SaleError as e:
         return JsonResponse({"error": str(e)}, status=400)
     except (KeyError, TypeError, ValueError, ValidationError):
@@ -173,7 +218,8 @@ def sale_list(request):
 
 
 def _sale_receipt_text(sale):
-    lines = [f"{sale.shop.name}", f"Invoice: {sale.invoice_no}"]
+    store = sale.store or Store.for_shop(sale.shop)
+    lines = [f"{store.name or sale.shop.name}", f"Invoice: {sale.invoice_no}"]
     if sale.customer:
         lines.append(f"Customer: {sale.customer.name}")
     lines.append("-" * 24)
@@ -222,14 +268,17 @@ def sale_detail(request, pk):
     stock_warnings = _stock_warnings(sale)
 
     paid_total = sum((p.amount for p in sale.payments.all()), Decimal("0.00"))
-    wa_digits = "".join(ch for ch in (sale.customer.phone if sale.customer else "") if ch.isdigit())
-    if len(wa_digits) == 10:
-        wa_digits = "91" + wa_digits
-    wa_text = quote(_sale_receipt_text(sale))
-    whatsapp_url = f"https://wa.me/{wa_digits}?text={wa_text}" if wa_digits else f"https://wa.me/?text={wa_text}"
-
     store = sale.store or Store.for_shop(sale.shop)
     cfg = StoreSettings.for_store(store)
+    doc_cfg = get_effective_doc_config(sale.shop, store)
+    wa_bill_text, whatsapp_url, _ = render_sale_whatsapp_message(
+        sale, category="sales_bill", store=store, fallback_text=_sale_receipt_text(sale),
+        request=request, received=(paid_total if paid_total > 0 else None), change=change_val if "change" in request.GET else None,
+    )
+    wa_invoice_text, whatsapp_invoice_url, _ = render_sale_whatsapp_message(
+        sale, category="invoice_share", store=store, fallback_text=wa_bill_text, request=request
+    )
+
     return render(
         request,
         "sales/detail.html",
@@ -237,12 +286,18 @@ def sale_detail(request, pk):
             "sale": sale,
             "sale_store": store,
             "store_cfg": cfg,
-            "barcode_svg": code128b_svg(sale.invoice_no, height=44, bar_width=1) if cfg.rcpt_show_barcode else "",
+            "doc_custom": doc_cfg,
+            "barcode_svg": code128b_svg(sale.invoice_no, height=44, bar_width=1) if doc_cfg["receipt"]["show_barcode"] else "",
             "change_display": f"{change_val:.2f}",
             "paid_total": f"{paid_total:.2f}",
             "amount_in_words": amount_in_words_inr(sale.total),
             "stock_warnings": stock_warnings,
             "whatsapp_url": whatsapp_url,
+            "whatsapp_invoice_url": whatsapp_invoice_url,
+            "whatsapp_bill_text": wa_bill_text,
+            "whatsapp_invoice_text": wa_invoice_text,
+            "wa_delivery_mode": doc_cfg.get("wa_delivery_mode", "web_direct"),
+            "wa_cloud_ready": bool(doc_cfg.get("wa_cloud_ready")),
             "emailed": request.GET.get("emailed") == "1",
             "email_error": request.GET.get("email_error", ""),
         },
@@ -259,7 +314,8 @@ def sale_invoice_pdf(request, pk):
     )
     store = sale.store or Store.for_shop(sale.shop)
     cfg = StoreSettings.for_store(store)
-    pdf_bytes = build_gst_invoice_pdf(sale, store, cfg)
+    doc_custom = get_effective_doc_config(sale.shop, store)
+    pdf_bytes = build_gst_invoice_pdf(sale, store, cfg, doc_custom=doc_custom)
     resp = HttpResponse(pdf_bytes, content_type="application/pdf")
     resp["Content-Disposition"] = f'attachment; filename="tax-invoice-{sale.invoice_no}.pdf"'
     return resp
@@ -298,6 +354,45 @@ def sale_email(request, pk):
         fail_silently=False,
     )
     return _detail_redirect(pk, request, emailed="1")
+
+
+@login_required
+@require_POST
+def sale_whatsapp_send(request, pk):
+    require_shop(request, module="sales")
+    sale = get_object_or_404(
+        Sale.objects.select_related("customer", "user", "shop", "store")
+        .prefetch_related("items__product", "payments"),
+        pk=pk,
+        shop=request.shop,
+    )
+    try:
+        body = json.loads(request.body or "{}")
+    except ValueError:
+        body = {}
+
+    phone = (body.get("phone") or (sale.customer.phone if sale.customer else "") or "").strip()
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if len(digits) < 10:
+        return JsonResponse({"error": "Please enter a valid 10-digit WhatsApp mobile number."}, status=400)
+
+    kind = body.get("kind", "bill")
+    category = "invoice_share" if kind == "invoice" else "sales_bill"
+    store = sale.store or Store.for_shop(sale.shop)
+    doc_cfg = get_effective_doc_config(sale.shop, store)
+    msg_text, _, _ = render_sale_whatsapp_message(
+        sale, category=category, store=store, fallback_text=_sale_receipt_text(sale), request=request
+    )
+    mode = doc_cfg.get("wa_delivery_mode", "web_direct")
+    fallback_url = build_whatsapp_share_url(digits, msg_text, mode=("web_direct" if mode == "cloud_api" else mode))
+
+    if doc_cfg.get("wa_cloud_ready"):
+        ok, info = send_whatsapp_cloud_message(request.shop, digits, msg_text)
+        if ok:
+            return JsonResponse({"sent": True, "mode": "cloud_api", "message": f"WhatsApp bill sent directly to +{digits if len(digits) > 10 else '91' + digits}!", "message_id": info})
+        return JsonResponse({"sent": False, "error": info, "fallback_url": fallback_url}, status=502)
+
+    return JsonResponse({"sent": False, "mode": mode, "url": fallback_url})
 
 
 @login_required
@@ -375,6 +470,7 @@ def pos(request):
             "enabled_modes_json": json.dumps([{"key": m["key"], "label": m["label"]} for m in enabled_modes]),
             "grid_products_json": json.dumps(grid_products),
             "grid_categories": grid_categories,
+            "doc_custom_json": json.dumps(get_effective_doc_config(request.shop, store)),
         },
     )
 

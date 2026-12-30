@@ -1,8 +1,14 @@
 from django.urls import path
-from . import views
+from . import doc_views, views
 
 urlpatterns = [
     path("", views.settings_index, name="settings"),
+    path("documents/", doc_views.document_customization_view, name="document_customization"),
+    path("documents/section/<slug:section>/", doc_views.document_customization_view, name="document_customization_section"),
+    path("documents/api/save/", doc_views.document_customization_save, name="doc_custom_save"),
+    path("documents/api/reset/", doc_views.document_customization_reset, name="doc_custom_reset"),
+    path("documents/api/templates/", doc_views.document_template_manage, name="doc_template_manage"),
+    path("documents/api/whatsapp/", doc_views.whatsapp_template_manage, name="doc_whatsapp_save"),
     path("users/", views.settings_index, {"section": "users"}, name="settings_users"),
     path("section/<slug:section>/", views.settings_index, name="settings_section"),
     path("api/general/", views.save_general, name="settings_save_general"),

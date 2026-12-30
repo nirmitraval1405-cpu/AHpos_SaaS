@@ -58,6 +58,16 @@ class SaleTests(TestCase):
             create_sale(self.shop, self.user, self.bill(9, 1062))
         self.assertEqual(Sale.objects.count(), 0)
 
+    def test_pos_allow_out_of_stock_checkout_succeeds_with_warning(self):
+        self.client.force_login(self.user)
+        payload = self.bill(9, 1062)
+        payload["allow_out_of_stock"] = True
+        res = self._post_checkout(payload)
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(self.stock(), -4)
+        self.assertTrue(any("-4" in w for w in body["stock_warnings"]))
+
     def test_sale_detail_change_stock_warning_notes_and_email(self):
         customer = Customer.objects.create(
             shop=self.shop, name="Riya", phone="9876543210", email="riya@example.com"
@@ -72,7 +82,7 @@ class SaleTests(TestCase):
         self.assertContains(res, "₹ 146.00")
         self.assertContains(res, "stock is now 2. Please check the count.")
         self.assertContains(res, "WhatsApp bill")
-        self.assertContains(res, "https://wa.me/919876543210")
+        self.assertContains(res, "https://web.whatsapp.com/send/?phone=919876543210")
 
         note_res = self.client.post(
             reverse("sale_note", args=[sale.pk]),

@@ -76,6 +76,18 @@ class ShopSettings(models.Model):
     payment_gateway_key = models.CharField(max_length=150, blank=True)
     whatsapp_enabled = models.BooleanField(default=False)
     whatsapp_business_phone = models.CharField(max_length=25, blank=True)
+    wa_delivery_mode = models.CharField(
+        max_length=20,
+        default="web_direct",
+        choices=[
+            ("web_direct", "WhatsApp Web Direct (Skip Landing Page)"),
+            ("desktop_app", "WhatsApp Desktop App (whatsapp://)"),
+            ("cloud_api", "Direct Background Send (Meta WhatsApp Cloud API)"),
+            ("wa_me", "Standard wa.me Link"),
+        ],
+    )
+    wa_cloud_phone_id = models.CharField(max_length=60, blank=True)
+    wa_cloud_access_token = models.CharField(max_length=300, blank=True)
     email_from_name = models.CharField(max_length=100, blank=True)
     email_from_address = models.EmailField(blank=True)
     api_key = models.CharField(max_length=64, default=_gen_token)
@@ -659,3 +671,153 @@ class StoreSettings(models.Model):
             ("other", self.pay_other),
         )
         return [mode for mode, enabled in mapping if enabled]
+
+
+class DocumentCustomization(TenantModel):
+    """Per-tenant (with optional branch override) document & message customization."""
+
+    store = models.ForeignKey(
+        "tenants.Store",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="document_customizations",
+    )
+    enable_receipt_customization = models.BooleanField(default=True)
+    enable_invoice_customization = models.BooleanField(default=True)
+    enable_quotation_customization = models.BooleanField(default=True)
+    enable_whatsapp_customization = models.BooleanField(default=True)
+
+    custom_logo = models.FileField(upload_to="document_logos/", blank=True)
+    branding_config = models.JSONField(default=dict, blank=True)
+    receipt_config = models.JSONField(default=dict, blank=True)
+    invoice_config = models.JSONField(default=dict, blank=True)
+    quotation_config = models.JSONField(default=dict, blank=True)
+
+    updated_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="doc_customization_updates",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shop", "store"],
+                condition=models.Q(store__isnull=False),
+                name="unique_doc_custom_per_store",
+            ),
+            models.UniqueConstraint(
+                fields=["shop"],
+                condition=models.Q(store__isnull=True),
+                name="unique_doc_custom_shop_default",
+            ),
+        ]
+
+    def __str__(self):
+        scope = self.store.name if self.store else "Business Default"
+        return f"{self.shop.name} · {scope}"
+
+
+class DocumentTemplate(TenantModel):
+    """Saved reusable receipt, GST invoice, or quotation template per tenant/branch."""
+
+    class DocType(models.TextChoices):
+        RECEIPT = "receipt", "Bill Receipt"
+        INVOICE = "invoice", "GST Invoice"
+        QUOTATION = "quotation", "Quotation"
+
+    store = models.ForeignKey(
+        "tenants.Store",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="document_templates",
+    )
+    doc_type = models.CharField(max_length=20, choices=DocType.choices, db_index=True)
+    name = models.CharField(max_length=100)
+    preset_key = models.CharField(max_length=40, blank=True)
+    config = models.JSONField(default=dict, blank=True)
+    is_default = models.BooleanField(default=False)
+    is_system = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["doc_type", "-is_default", "name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shop", "store", "doc_type", "name"],
+                condition=models.Q(store__isnull=False),
+                name="unique_doc_tpl_per_store",
+            ),
+            models.UniqueConstraint(
+                fields=["shop", "doc_type", "name"],
+                condition=models.Q(store__isnull=True),
+                name="unique_doc_tpl_per_shop",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_doc_type_display()}: {self.name}"
+
+
+class WhatsAppMessageTemplate(TenantModel):
+    """Customizable WhatsApp message templates per category and tenant/branch."""
+
+    class Category(models.TextChoices):
+        SALES_BILL = "sales_bill", "Sales Bill Message"
+        INVOICE_SHARE = "invoice_share", "Invoice Sharing Message"
+        ORDER_CONFIRM = "order_confirm", "Order Confirmation"
+        ORDER_READY = "order_ready", "Order Ready for Pickup"
+        ORDER_DISPATCHED = "order_dispatched", "Order Dispatched"
+        PAYMENT_RECEIVED = "payment_received", "Payment Received"
+        PAYMENT_PENDING = "payment_pending", "Payment Pending Reminder"
+        DUE_REMINDER = "due_reminder", "Customer Outstanding Balance Reminder"
+        PURCHASE_ORDER = "purchase_order", "Purchase Order Notification"
+        CUSTOMER_GREETING = "customer_greeting", "Birthday / Customer Greeting"
+        PROMO_MESSAGE = "promo_message", "Custom Promotional Message"
+
+    class TriggerMode(models.TextChoices):
+        MANUAL = "manual", "Manual Click-to-Send"
+        AUTO_PROMPT = "auto_prompt", "Auto Prompt After Action"
+        BOTH = "both", "Auto Prompt & Manual"
+
+    store = models.ForeignKey(
+        "tenants.Store",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="whatsapp_templates",
+    )
+    category = models.CharField(max_length=32, choices=Category.choices, db_index=True)
+    title = models.CharField(max_length=100)
+    body = models.TextField()
+    is_enabled = models.BooleanField(default=True)
+    trigger_mode = models.CharField(
+        max_length=20,
+        choices=TriggerMode.choices,
+        default=TriggerMode.MANUAL,
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shop", "store", "category"],
+                condition=models.Q(store__isnull=False),
+                name="unique_wa_tpl_per_store_cat",
+            ),
+            models.UniqueConstraint(
+                fields=["shop", "category"],
+                condition=models.Q(store__isnull=True),
+                name="unique_wa_tpl_shop_cat",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_category_display()} ({self.shop.name})"
+

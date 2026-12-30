@@ -84,6 +84,12 @@ class NotificationSettingsForm(TailwindFormMixin, forms.ModelForm):
 
 
 class IntegrationSettingsForm(TailwindFormMixin, forms.ModelForm):
+    wa_cloud_access_token = forms.CharField(
+        max_length=300,
+        required=False,
+        widget=forms.PasswordInput(attrs={"placeholder": "Leave blank to keep existing token", "autocomplete": "new-password"}),
+    )
+
     class Meta:
         model = ShopSettings
         fields = [
@@ -95,6 +101,9 @@ class IntegrationSettingsForm(TailwindFormMixin, forms.ModelForm):
             "payment_gateway_key",
             "whatsapp_enabled",
             "whatsapp_business_phone",
+            "wa_delivery_mode",
+            "wa_cloud_phone_id",
+            "wa_cloud_access_token",
             "email_from_name",
             "email_from_address",
             "webhook_url",

@@ -49,7 +49,12 @@
       </nav>
       {% if user_perms.settings %}
         <div class="mt-4 border-t border-slate-100 pt-3 text-xs">
-          <p class="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Looking for POS / GST?</p>
+          <p class="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Documents &amp; Messaging</p>
+          <a href="{% url 'document_customization' %}" class="mt-1 flex items-center justify-between rounded-lg bg-brand-50/70 px-2 py-2 font-bold text-brand-700 hover:bg-brand-100/70">
+            <span>Document &amp; Message Customization</span>
+            <span>→</span>
+          </a>
+          <p class="mt-3 px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Looking for POS / GST?</p>
           <a href="{% url 'store_settings_section' 'tax' %}" class="mt-1 block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">Tax &amp; GST Settings →</a>
           <a href="{% url 'store_settings_section' 'receipt' %}" class="block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">Receipt &amp; Printers →</a>
           <a href="{% url 'store_settings_section' 'payments' %}" class="block rounded-lg px-2 py-1.5 font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600">POS Payment Modes →</a>

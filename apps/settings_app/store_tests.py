@@ -1,5 +1,6 @@
 import json
 import uuid
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
@@ -14,6 +15,7 @@ from .models import ShopSubscription, StoreSettings, SubscriptionPlan
 
 class StoreSettingsTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.shop = Shop.objects.create(name="ABC Retail", email="abc@example.com")
         self.other_shop = Shop.objects.create(name="Other Retail")
         self.owner = User.objects.create_user(

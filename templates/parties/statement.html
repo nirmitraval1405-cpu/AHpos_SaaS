@@ -18,6 +18,18 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
+      {% if last_wa_payment_url %}
+        <a href="{{ last_wa_payment_url }}" target="_blank" rel="noopener"
+           class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+          WhatsApp Payment Receipt
+        </a>
+      {% endif %}
+      {% if wa_due_url and customer.credit_balance > 0 %}
+        <a href="{{ wa_due_url }}" target="_blank" rel="noopener"
+           class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100">
+          WhatsApp Reminder
+        </a>
+      {% endif %}
       <button type="button" onclick="window.print()"
               class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
         Print Statement

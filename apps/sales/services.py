@@ -90,9 +90,10 @@ def create_sale(shop, user, data, store=None):
                 raise SaleError("Only a manager or owner can change prices.")
             products[pid].sell_price = price   # this bill only, not saved
 
+    allow_out_of_stock = bool(data.get("allow_out_of_stock"))
     for pid, qty in wanted.items():
         p = products[pid]
-        if cfg.stock_management_enabled and not cfg.allow_negative_stock:
+        if cfg.stock_management_enabled and not cfg.allow_negative_stock and not allow_out_of_stock:
             stock = Product.objects.with_stock(store=store).get(pk=pid).stock
             if qty > stock:
                 raise SaleError(f"Not enough stock for {p.name}.")

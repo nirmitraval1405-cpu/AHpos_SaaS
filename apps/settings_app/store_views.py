@@ -6,6 +6,7 @@ from django.views.decorators.http import require_POST
 
 from apps.sales.models import Sale
 from apps.tenants.models import Store
+from .doc_services import sync_doc_from_store_settings
 from .entitlements import check_store_limit, has_entitlement, require_entitlement, shop_entitlements
 from .models import StoreSettings
 from .permissions import PlanLimitError, require_module, require_owner
@@ -252,6 +253,7 @@ def store_save_section(request, section):
             request.shop.gst_no = obj.gst_no
             request.shop.address = obj.address
             request.shop.save()
+        sync_doc_from_store_settings(request.shop, obj, cfg, "info")
         return JsonResponse({
             "message": f"Saved store information for {obj.name}.",
             "store_name": obj.name,
@@ -274,6 +276,7 @@ def store_save_section(request, section):
     if section == "tax" and saved.gst_enabled:
         request.shop.gst_no = store.gst_no or request.shop.gst_no
         request.shop.save(update_fields=["gst_no"])
+    sync_doc_from_store_settings(request.shop, store, saved, section)
 
     return JsonResponse({"message": f"Saved {section} settings for {store.name}."})
 
@@ -303,4 +306,5 @@ def store_reset_section(request, section):
         else:
             setattr(cfg, field_name, getattr(fresh, field_name))
     cfg.save()
+    sync_doc_from_store_settings(request.shop, store, cfg, section)
     return JsonResponse({"message": f"Reset {section} settings to defaults."})

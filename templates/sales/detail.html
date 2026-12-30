@@ -7,9 +7,74 @@
        showNotes: false,
        showEmail: false,
        voidConfirm: false,
+       savedPhone: '{{ sale.customer.phone|default:""|escapejs }}',
+       billText: '{{ whatsapp_bill_text|escapejs }}',
+       invText: '{{ whatsapp_invoice_text|escapejs }}',
+       waMode: '{{ wa_delivery_mode|default:"web_direct"|escapejs }}',
+       waCloudReady: {{ wa_cloud_ready|yesno:"true,false" }},
+       waSendUrl: '{% url "sale_whatsapp_send" sale.pk %}',
+       waToast: { ok: true, msg: '' },
+       waBusy: false,
+       waModal: { open: false, kind: 'bill', phone: '', error: '' },
        triggerPrint(mode) {
          this.printMode = mode;
          this.$nextTick(() => window.print());
+       },
+       buildWaUrl(phone, text) {
+         let d = String(phone || '').replace(/\D/g, '');
+         if (d.length === 10) d = '91' + d;
+         const enc = encodeURIComponent(text || '');
+         if (this.waMode === 'desktop_app') return 'whatsapp://send?phone=' + d + '&text=' + enc;
+         if (this.waMode === 'wa_me') return 'https://wa.me/' + d + '?text=' + enc;
+         return 'https://web.whatsapp.com/send/?phone=' + d + '&text=' + enc;
+       },
+       async _dispatchWhatsApp(d, kind) {
+         if (this.waCloudReady) {
+           this.waBusy = true;
+           try {
+             const r = await fetch(this.waSendUrl, {
+               method: 'POST',
+               headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+               body: JSON.stringify({ phone: d, kind })
+             });
+             const data = await r.json();
+             if (r.ok && data.sent) {
+               this.waToast = { ok: true, msg: data.message || 'Sent on WhatsApp!' };
+               setTimeout(() => { this.waToast.msg = ''; }, 4000);
+               return;
+             }
+             this.waToast = { ok: false, msg: data.error || 'Cloud API send failed.' };
+           } catch (_e) {
+             this.waToast = { ok: false, msg: 'Network error sending WhatsApp message.' };
+           } finally {
+             this.waBusy = false;
+           }
+           return;
+         }
+         const msg = kind === 'invoice' ? this.invText : this.billText;
+         const url = this.buildWaUrl(d, msg);
+         if (this.waMode === 'desktop_app') window.location.href = url;
+         else window.open(url, '_blank', 'noopener');
+       },
+       sendWhatsApp(kind) {
+         const d = String(this.savedPhone || '').replace(/\D/g, '');
+         if (d.length >= 10) {
+           this._dispatchWhatsApp(d, kind);
+           return;
+         }
+         this.waModal = { open: true, kind, phone: this.waModal.phone || '', error: '' };
+         this.$nextTick(() => this.$refs.detailWaInput?.focus());
+       },
+       submitWhatsApp() {
+         const d = String(this.waModal.phone || '').replace(/\D/g, '');
+         if (d.length < 10) {
+           this.waModal.error = 'Please enter a valid 10-digit WhatsApp mobile number.';
+           return;
+         }
+         this.savedPhone = d;
+         const kind = this.waModal.kind;
+         this.waModal.open = false;
+         this._dispatchWhatsApp(d, kind);
        }
      }">
 
@@ -181,9 +246,17 @@
         </button>
 
         <a href="{{ whatsapp_url }}" target="_blank" rel="noopener"
+           @click.prevent="sendWhatsApp('bill')"
            class="flex h-24 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-emerald-500 hover:bg-emerald-50/40 hover:text-emerald-700">
           <i data-lucide="message-circle" class="h-6 w-6"></i>
           <span>WhatsApp bill</span>
+        </a>
+
+        <a href="{{ whatsapp_invoice_url }}" target="_blank" rel="noopener"
+           @click.prevent="sendWhatsApp('invoice')"
+           class="flex h-24 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-emerald-500 hover:bg-emerald-50/40 hover:text-emerald-700">
+          <i data-lucide="send" class="h-6 w-6"></i>
+          <span>WhatsApp invoice</span>
         </a>
 
         <a href="{% url 'sale_invoice_pdf' sale.pk %}"
@@ -251,6 +324,11 @@
         </div>
       {% endif %}
 
+      <div x-show="waToast.msg" x-cloak
+           class="mt-3 rounded-xl border px-4 py-2.5 text-xs font-semibold"
+           :class="waToast.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'"
+           x-text="waToast.msg"></div>
+
       <!-- Bottom Actions -->
       <div class="mt-auto flex flex-wrap items-center justify-between gap-3 pt-6">
         <div class="flex items-center gap-4 text-sm">
@@ -272,6 +350,35 @@
       </div>
     </section>
 
+  </div>
+
+  <!-- WhatsApp Phone Number Prompt Modal -->
+  <div x-show="waModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 print:hidden">
+    <div @click.outside="waModal.open = false" class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900" x-text="waModal.kind === 'invoice' ? 'Send Invoice on WhatsApp' : 'Send Bill on WhatsApp'"></h3>
+          <p class="text-xs text-slate-500">Enter customer mobile number (e.g. 9876543210)</p>
+        </div>
+        <button type="button" @click="waModal.open = false" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-600">WhatsApp Number</label>
+        <input x-ref="detailWaInput" type="tel" x-model="waModal.phone"
+               @keydown.enter.prevent="submitWhatsApp()"
+               placeholder="10-digit mobile or with country code"
+               class="pos-input font-mono text-sm">
+        <p x-show="waModal.error" x-text="waModal.error" class="mt-1.5 text-xs font-medium text-red-600"></p>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" @click="waModal.open = false" class="w-1/3 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          Cancel
+        </button>
+        <button type="button" @click="submitWhatsApp()" class="w-2/3 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">
+          Open WhatsApp →
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Custom Void Bill Confirmation Modal -->
@@ -303,119 +410,144 @@
   <!-- Printable Receipt / Invoice (visible only when printing) -->
   <div class="hidden print:block">
     <template x-if="printMode === 'receipt'">
-      <div class="mx-auto font-mono text-xs text-slate-900 {% if store_cfg.receipt_width == '58mm' %}max-w-[220px]{% elif store_cfg.receipt_width == 'A4' %}max-w-2xl font-sans text-sm{% else %}max-w-xs{% endif %}">
-        <div class="border-b border-dashed border-slate-400 pb-2 text-center">
-          {% if store_cfg.rcpt_show_name %}<p class="text-sm font-bold">{{ store_cfg.display_name|default:sale_store.name|default:sale.shop.name }}</p>{% endif %}
-          {% if store_cfg.rcpt_show_address and sale_store.address %}<p>{{ sale_store.address }}</p>{% endif %}
-          {% if store_cfg.rcpt_show_phone and sale_store.phone %}<p>Ph: {{ sale_store.phone }}</p>{% endif %}
-          {% if store_cfg.rcpt_show_gstin and sale_store.gst_no %}<p>GSTIN: {{ sale_store.gst_no }}</p>{% endif %}
-          {% if store_cfg.receipt_header %}<p class="italic">{{ store_cfg.receipt_header }}</p>{% endif %}
-          <p class="mt-1">{{ sale.invoice_no }} · {{ sale.created_at|date:"d M Y H:i" }}</p>
-          {% if store_cfg.rcpt_show_cashier %}<p>Cashier: {{ sale.user.get_full_name|default:sale.user.username }}</p>{% endif %}
-          {% if store_cfg.rcpt_show_customer and sale.customer %}<p>Customer: {{ sale.customer.name }}</p>{% endif %}
+      <div class="mx-auto text-slate-900 {% if doc_custom.receipt.width == '58mm' %}max-w-[220px]{% elif doc_custom.receipt.width == 'A4' %}max-w-2xl{% else %}max-w-xs{% endif %} {% if doc_custom.branding.font_family == 'sans' %}font-sans{% elif doc_custom.branding.font_family == 'serif' %}font-serif{% else %}font-mono{% endif %}"
+           style="font-size:{{ doc_custom.receipt.font_size|default:12 }}px;">
+        <div class="border-b {% if doc_custom.receipt.border_style == 'solid' %}border-solid{% elif doc_custom.receipt.border_style == 'none' %}border-transparent{% else %}border-dashed{% endif %} border-slate-400 pb-2 {% if doc_custom.receipt.header_align == 'left' %}text-left{% else %}text-center{% endif %}">
+          {% if doc_custom.receipt.show_logo and doc_custom.identity.logo_url %}
+            <img src="{{ doc_custom.identity.logo_url }}" alt="" class="mb-1 inline-block h-10 object-contain">
+          {% endif %}
+          {% if doc_custom.receipt.show_name %}<p class="font-bold" style="font-size:{{ doc_custom.receipt.business_name_size|default:15 }}px;">{{ doc_custom.identity.business_name }}</p>{% endif %}
+          {% if doc_custom.receipt.show_branch and doc_custom.identity.branch_label and doc_custom.identity.branch_label != doc_custom.identity.business_name %}<p class="text-[11px] font-semibold">{{ doc_custom.identity.branch_label }}</p>{% endif %}
+          {% if doc_custom.receipt.show_address and doc_custom.identity.address %}<p>{{ doc_custom.identity.address }}</p>{% endif %}
+          {% if doc_custom.receipt.show_contact and doc_custom.identity.phone %}<p>Ph: {{ doc_custom.identity.phone }}</p>{% endif %}
+          {% if doc_custom.receipt.show_gstin and doc_custom.identity.gstin %}<p>GSTIN: {{ doc_custom.identity.gstin }}</p>{% endif %}
+          {% if doc_custom.receipt.header_text %}<p class="italic whitespace-pre-line">{{ doc_custom.receipt.header_text }}</p>{% endif %}
+          <p class="mt-1">{% if doc_custom.receipt.show_invoice_no %}{{ sale.invoice_no }}{% endif %}{% if doc_custom.receipt.show_datetime %} · {{ sale.created_at|date:"d M Y H:i" }}{% endif %}</p>
+          {% if doc_custom.receipt.show_cashier %}<p>Cashier: {{ sale.user.get_full_name|default:sale.user.username }}</p>{% endif %}
+          {% if doc_custom.receipt.show_customer_name and sale.customer %}<p>Customer: {{ sale.customer.name }}{% if doc_custom.receipt.show_customer_phone and sale.customer.phone %} ({{ sale.customer.phone }}){% endif %}</p>{% endif %}
         </div>
         <div class="divide-y divide-dashed divide-slate-300 border-b border-dashed border-slate-400 py-2">
           {% for i in sale.items.all %}
             <div class="flex justify-between py-1">
-              <span>{{ i.product.name }}{% if store_cfg.rcpt_show_sku %} [{{ i.product.sku }}]{% endif %} ({{ i.qty|floatformat:"-2" }}×{{ i.price }})</span>
+              <span>{{ i.product.name }}{% if doc_custom.receipt.show_sku %} [{{ i.product.sku }}]{% endif %}{% if doc_custom.receipt.show_hsn and i.product.hsn_code %} HSN:{{ i.product.hsn_code }}{% endif %}{% if doc_custom.receipt.show_qty or doc_custom.receipt.show_unit_price %} ({{ i.qty|floatformat:"-2" }}×{{ i.price }}){% endif %}</span>
               <span>₹{{ i.line_total }}</span>
             </div>
           {% endfor %}
         </div>
         <div class="space-y-1 pt-2">
-          <div class="flex justify-between"><span>Subtotal</span><span>₹{{ sale.subtotal }}</span></div>
-          {% if store_cfg.rcpt_show_discount and sale.discount %}<div class="flex justify-between"><span>Discount</span><span>-₹{{ sale.discount }}</span></div>{% endif %}
-          {% if store_cfg.rcpt_show_tax %}<div class="flex justify-between"><span>GST</span><span>₹{{ sale.tax }}</span></div>{% endif %}
-          <div class="flex justify-between border-t border-slate-400 pt-1 text-sm font-bold"><span>Total</span><span>₹{{ sale.total }}</span></div>
-          {% if store_cfg.rcpt_show_payment %}<div class="flex justify-between"><span>Paid</span><span>₹{{ paid_total }}</span></div>{% endif %}
-          {% if store_cfg.rcpt_show_change and change_display != '0.00' %}<div class="flex justify-between font-bold"><span>Change</span><span>₹{{ change_display }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_subtotal %}<div class="flex justify-between"><span>Subtotal</span><span>₹{{ sale.subtotal }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_discount and sale.discount %}<div class="flex justify-between"><span>Discount</span><span>-₹{{ sale.discount }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_tax_breakdown %}<div class="flex justify-between"><span>GST</span><span>₹{{ sale.tax }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_cgst_sgst_igst %}<div class="flex justify-between text-[10px]"><span>CGST ₹{{ sale.cgst_amount }} + SGST ₹{{ sale.sgst_amount }}</span><span>IGST ₹{{ sale.igst_amount }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_grand_total %}<div class="flex justify-between border-t border-slate-400 pt-1 text-sm {% if doc_custom.receipt.bold_totals %}font-bold{% endif %}"><span>Total</span><span>₹{{ sale.total }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_amount_received %}<div class="flex justify-between"><span>Paid</span><span>₹{{ paid_total }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_change and change_display != '0.00' %}<div class="flex justify-between font-bold"><span>Change</span><span>₹{{ change_display }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_previous_balance and sale.customer %}<div class="flex justify-between text-[11px]"><span>Customer Balance</span><span>₹{{ sale.customer.credit_balance }}</span></div>{% endif %}
+          {% if doc_custom.receipt.show_loyalty_points and sale.loyalty_points_earned %}<div class="flex justify-between text-[11px]"><span>Loyalty Earned</span><span>+{{ sale.loyalty_points_earned }} pts</span></div>{% endif %}
         </div>
         {% if sale.note %}<p class="mt-2 border-t border-dashed border-slate-300 pt-2">Note: {{ sale.note }}</p>{% endif %}
         {% if barcode_svg %}<div class="mt-3 flex w-full justify-center overflow-hidden [&>svg]:h-auto [&>svg]:max-w-full">{{ barcode_svg|safe }}</div>{% endif %}
-        {% if store_cfg.receipt_footer %}<p class="mt-2 text-center">{{ store_cfg.receipt_footer }}</p>{% endif %}
-        <p class="mt-2 text-center font-semibold">{{ store_cfg.receipt_thank_you|default:"Thank you!" }}</p>
+        {% if doc_custom.receipt.footer_text %}<p class="mt-2 whitespace-pre-line {% if doc_custom.receipt.footer_align == 'left' %}text-left{% else %}text-center{% endif %}">{{ doc_custom.receipt.footer_text }}</p>{% endif %}
+        <p class="mt-2 font-semibold {% if doc_custom.receipt.footer_align == 'left' %}text-left{% else %}text-center{% endif %}">{{ doc_custom.receipt.thank_you_message|default:"Thank you!" }}</p>
       </div>
     </template>
 
     <template x-if="printMode === 'invoice'">
-      <div class="mx-auto max-w-2xl text-sm text-slate-900">
-        <div class="flex items-start justify-between border-b border-slate-300 pb-4">
+      <div class="mx-auto text-slate-900 {% if doc_custom.invoice.orientation == 'landscape' %}max-w-4xl{% else %}max-w-2xl{% endif %} {% if doc_custom.invoice.font_family == 'serif' %}font-serif{% elif doc_custom.invoice.font_family == 'mono' %}font-mono{% else %}font-sans{% endif %}"
+           style="font-size:{{ doc_custom.invoice.font_size|default:12 }}px;">
+        <div class="flex items-start justify-between border-b-2 pb-4 {% if doc_custom.invoice.header_layout == 'centered' %}flex-col items-center text-center{% endif %}"
+             style="border-color: {{ doc_custom.invoice.primary_color|default:'#4f46e5' }};">
           <div>
-            <h1 class="text-xl font-bold">{{ store_cfg.legal_name|default:store_cfg.display_name|default:sale_store.name|default:sale.shop.name }}</h1>
-            {% if sale_store.address or sale.shop.address %}<p class="text-xs text-slate-600">{{ sale_store.address|default:sale.shop.address }}</p>{% endif %}
-            {% if sale_store.phone or sale.shop.phone %}<p class="text-xs text-slate-600">Phone: {{ sale_store.phone|default:sale.shop.phone }}</p>{% endif %}
-            {% if store_cfg.inv_show_gstin %}{% if sale.supplier_gstin_snapshot or sale_store.gst_no or sale.shop.gst_no %}<p class="text-xs text-slate-600">GSTIN: {{ sale.supplier_gstin_snapshot|default:sale_store.gst_no|default:sale.shop.gst_no }}</p>{% endif %}{% endif %}
-            {% if store_cfg.invoice_header %}<p class="mt-0.5 text-xs italic text-slate-500">{{ store_cfg.invoice_header }}</p>{% endif %}
+            {% if doc_custom.invoice.show_logo and doc_custom.identity.logo_url %}
+              <img src="{{ doc_custom.identity.logo_url }}" alt="" class="mb-2 h-12 object-contain">
+            {% endif %}
+            {% if doc_custom.invoice.show_name %}<h1 class="text-xl font-bold" style="color: {{ doc_custom.invoice.secondary_color|default:'#0f172a' }};">{{ doc_custom.identity.legal_name|default:doc_custom.identity.business_name }}</h1>{% endif %}
+            {% with inv_head=doc_custom.identity.legal_name|default:doc_custom.identity.business_name %}
+              {% if doc_custom.identity.branch_label and doc_custom.identity.branch_label != inv_head %}<p class="text-xs font-semibold text-slate-700">Branch: {{ doc_custom.identity.branch_label }}</p>{% endif %}
+            {% endwith %}
+            {% if doc_custom.invoice.show_address and doc_custom.identity.address %}<p class="text-xs text-slate-600">{{ doc_custom.identity.address }}</p>{% endif %}
+            {% if doc_custom.invoice.show_contact and doc_custom.identity.phone %}<p class="text-xs text-slate-600">Phone: {{ doc_custom.identity.phone }}{% if doc_custom.identity.email %} · {{ doc_custom.identity.email }}{% endif %}</p>{% elif doc_custom.invoice.show_contact and doc_custom.identity.email %}<p class="text-xs text-slate-600">{{ doc_custom.identity.email }}</p>{% endif %}
+            {% if doc_custom.invoice.show_gstin %}{% if sale.supplier_gstin_snapshot or doc_custom.identity.gstin %}<p class="text-xs text-slate-600">GSTIN: {{ sale.supplier_gstin_snapshot|default:doc_custom.identity.gstin }}</p>{% endif %}{% endif %}
+            {% if doc_custom.invoice.header_text %}<p class="mt-0.5 text-xs italic text-slate-500">{{ doc_custom.invoice.header_text }}</p>{% endif %}
           </div>
-          <div class="text-right">
-            <p class="text-xs uppercase tracking-wide text-slate-500">{% if store_cfg.gst_enabled and store_cfg.gst_registration_type == "regular" %}Tax Invoice{% else %}Bill of Supply{% endif %}</p>
-            <p class="text-lg font-bold">{{ sale.invoice_no }}</p>
-            <p class="text-xs text-slate-600">{{ sale.created_at|date:"d M Y, h:i A" }}</p>
-            {% if sale.place_of_supply %}<p class="text-xs text-slate-600">Place of Supply: {{ sale.place_of_supply }}</p>{% endif %}
+          <div class="{% if doc_custom.invoice.header_layout == 'centered' %}text-center mt-2{% else %}text-right{% endif %}">
+            <p class="inline-block rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white" style="background: {{ doc_custom.invoice.primary_color|default:'#4f46e5' }};">{{ doc_custom.invoice.invoice_title|default:"TAX INVOICE" }}</p>
+            {% if doc_custom.invoice.show_invoice_no %}<p class="mt-1 text-lg font-bold">{{ sale.invoice_no }}</p>{% endif %}
+            {% if doc_custom.invoice.show_invoice_date %}<p class="text-xs text-slate-600">{{ sale.created_at|date:"d M Y, h:i A" }}</p>{% endif %}
+            {% if doc_custom.invoice.show_place_of_supply and sale.place_of_supply %}<p class="text-xs text-slate-600">Place of Supply: {{ sale.place_of_supply }}</p>{% endif %}
             {% if sale.is_reverse_charge %}<p class="text-xs font-bold text-slate-700">Reverse Charge: Yes</p>{% endif %}
           </div>
         </div>
 
-        {% if store_cfg.inv_show_customer and sale.customer %}
+        {% if doc_custom.invoice.show_billing_address and sale.customer %}
           <div class="mt-4 rounded-lg border border-slate-200 p-3 text-xs">
             <p class="font-bold text-slate-700">Billed to: {{ sale.customer.name }}</p>
             {% if sale.customer.phone %}<p>Phone: {{ sale.customer.phone }}</p>{% endif %}
-            {% if sale.customer_gstin_snapshot or sale.customer.tax_number %}<p>GSTIN: {{ sale.customer_gstin_snapshot|default:sale.customer.tax_number }}</p>{% endif %}
+            {% if doc_custom.invoice.show_customer_gstin %}{% if sale.customer_gstin_snapshot or sale.customer.tax_number %}<p>GSTIN: {{ sale.customer_gstin_snapshot|default:sale.customer.tax_number }}</p>{% endif %}{% endif %}
             {% if sale.customer.address %}<p>{{ sale.customer.address }}</p>{% endif %}
           </div>
         {% endif %}
 
         <table class="mt-4 w-full border-collapse text-left text-xs">
           <thead>
-            <tr class="border-b border-slate-300 text-slate-600">
-              <th class="py-2">Item</th>
-              <th class="py-2 text-right">Qty</th>
-              <th class="py-2 text-right">Rate</th>
-              <th class="py-2 text-right">Taxable</th>
-              <th class="py-2 text-right">GST %</th>
-              <th class="py-2 text-right">Tax</th>
-              <th class="py-2 text-right">Amount</th>
+            <tr class="text-white" style="background: {{ doc_custom.invoice.secondary_color|default:'#0f172a' }};">
+              <th class="px-2 py-2">Item</th>
+              <th class="px-2 py-2 text-right">Qty</th>
+              <th class="px-2 py-2 text-right">Rate</th>
+              <th class="px-2 py-2 text-right">Taxable</th>
+              <th class="px-2 py-2 text-right">GST %</th>
+              <th class="px-2 py-2 text-right">Tax</th>
+              <th class="px-2 py-2 text-right">Amount</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200">
             {% for i in sale.items.all %}
-              <tr>
-                <td class="py-2 font-medium">{{ i.product.name }}{% if store_cfg.inv_show_hsn %}{% if i.hsn_code or i.product.hsn_code %} <span class="text-slate-400">(HSN: {{ i.hsn_code|default:i.product.hsn_code }})</span>{% endif %}{% endif %}</td>
-                <td class="py-2 text-right">{{ i.qty|floatformat:"-2" }} {{ i.unit|default:"PCS" }}</td>
-                <td class="py-2 text-right">₹{{ i.price }}</td>
-                <td class="py-2 text-right">₹{{ i.taxable_amount|default:i.line_total }}</td>
-                <td class="py-2 text-right">{{ i.gst_rate }}%</td>
-                <td class="py-2 text-right">₹{{ i.tax_amount|default:"0.00" }}</td>
-                <td class="py-2 text-right font-semibold">₹{{ i.line_total }}</td>
+              <tr class="{% if doc_custom.invoice.table_style == 'striped' and forloop.counter|divisibleby:2 %}bg-slate-50{% endif %}">
+                <td class="px-2 py-2 font-medium">{{ i.product.name }}{% if doc_custom.invoice.show_hsn %}{% if i.hsn_code or i.product.hsn_code %} <span class="text-slate-400">(HSN: {{ i.hsn_code|default:i.product.hsn_code }})</span>{% endif %}{% endif %}</td>
+                <td class="px-2 py-2 text-right">{{ i.qty|floatformat:"-2" }} {{ i.unit|default:"PCS" }}</td>
+                <td class="px-2 py-2 text-right">₹{{ i.price }}</td>
+                <td class="px-2 py-2 text-right">₹{{ i.taxable_amount|default:i.line_total }}</td>
+                <td class="px-2 py-2 text-right">{{ i.gst_rate }}%</td>
+                <td class="px-2 py-2 text-right">₹{{ i.tax_amount|default:"0.00" }}</td>
+                <td class="px-2 py-2 text-right font-semibold">₹{{ i.line_total }}</td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
 
         <div class="mt-4 flex flex-wrap items-start justify-between gap-4">
-          <p class="max-w-xs text-xs text-slate-600"><strong>Amount in Words:</strong> {{ amount_in_words }}</p>
+          <div class="max-w-xs space-y-2 text-xs text-slate-600">
+            {% if doc_custom.invoice.show_amount_in_words %}<p><strong>Amount in Words:</strong> {{ amount_in_words }}</p>{% endif %}
+            {% if doc_custom.invoice.show_bank_details and doc_custom.invoice.bank_details %}<p class="whitespace-pre-line"><strong>Bank Details:</strong><br>{{ doc_custom.invoice.bank_details }}</p>{% endif %}
+            {% if doc_custom.invoice.show_payment_details and doc_custom.invoice.payment_details %}<p class="whitespace-pre-line"><strong>Payment Info:</strong><br>{{ doc_custom.invoice.payment_details }}</p>{% endif %}
+          </div>
           <div class="ml-auto w-64 space-y-1 text-xs">
-            <div class="flex justify-between"><span>Taxable Value</span><span>₹{{ sale.taxable_amount|default:sale.subtotal }}</span></div>
-            {% if store_cfg.inv_show_discount and sale.discount %}<div class="flex justify-between"><span>Discount</span><span>−₹{{ sale.discount }}</span></div>{% endif %}
+            {% if doc_custom.invoice.show_taxable %}<div class="flex justify-between"><span>Taxable Value</span><span>₹{{ sale.taxable_amount|default:sale.subtotal }}</span></div>{% endif %}
+            {% if doc_custom.invoice.show_discount and sale.discount %}<div class="flex justify-between"><span>Discount</span><span>−₹{{ sale.discount }}</span></div>{% endif %}
             {% if sale.loyalty_discount %}<div class="flex justify-between"><span>Loyalty Redeemed</span><span>−₹{{ sale.loyalty_discount }}</span></div>{% endif %}
-            {% if store_cfg.inv_show_tax_breakdown %}
-              {% if sale.cgst_amount > 0 %}<div class="flex justify-between"><span>CGST</span><span>₹{{ sale.cgst_amount }}</span></div>{% endif %}
-              {% if sale.sgst_amount > 0 %}<div class="flex justify-between"><span>SGST</span><span>₹{{ sale.sgst_amount }}</span></div>{% endif %}
-              {% if sale.igst_amount > 0 %}<div class="flex justify-between"><span>IGST</span><span>₹{{ sale.igst_amount }}</span></div>{% endif %}
+            {% if doc_custom.invoice.show_total_tax %}
+              {% if doc_custom.invoice.show_cgst and sale.cgst_amount > 0 %}<div class="flex justify-between"><span>CGST</span><span>₹{{ sale.cgst_amount }}</span></div>{% endif %}
+              {% if doc_custom.invoice.show_sgst and sale.sgst_amount > 0 %}<div class="flex justify-between"><span>SGST</span><span>₹{{ sale.sgst_amount }}</span></div>{% endif %}
+              {% if doc_custom.invoice.show_igst and sale.igst_amount > 0 %}<div class="flex justify-between"><span>IGST</span><span>₹{{ sale.igst_amount }}</span></div>{% endif %}
               {% if sale.utgst_amount > 0 %}<div class="flex justify-between"><span>UTGST</span><span>₹{{ sale.utgst_amount }}</span></div>{% endif %}
               {% if sale.cess_amount > 0 %}<div class="flex justify-between"><span>Cess</span><span>₹{{ sale.cess_amount }}</span></div>{% endif %}
               <div class="flex justify-between font-medium"><span>Total GST</span><span>₹{{ sale.tax }}</span></div>
             {% endif %}
-            <div class="flex justify-between border-t border-slate-300 pt-1.5 text-base font-bold"><span>Total</span><span>₹{{ sale.total }}</span></div>
-            {% if store_cfg.inv_show_payment %}<div class="flex justify-between"><span>Paid</span><span>₹{{ paid_total }}</span></div>{% endif %}
+            {% if doc_custom.invoice.show_grand_total %}<div class="flex justify-between border-t border-slate-300 pt-1.5 text-base font-bold"><span>Total</span><span>₹{{ sale.total }}</span></div>{% endif %}
+            {% if doc_custom.invoice.show_payment_details %}<div class="flex justify-between"><span>Paid</span><span>₹{{ paid_total }}</span></div>{% endif %}
             {% if sale.due_amount > 0 %}<div class="flex justify-between font-semibold text-rose-700"><span>Credit / Due</span><span>₹{{ sale.due_amount }}</span></div>{% endif %}
             {% if change_display != '0.00' %}<div class="flex justify-between font-semibold"><span>Change</span><span>₹{{ change_display }}</span></div>{% endif %}
           </div>
         </div>
 
-        {% if sale.note %}<p class="mt-6 text-xs text-slate-600"><strong>Note:</strong> {{ sale.note }}</p>{% endif %}
-        {% if store_cfg.invoice_footer %}<p class="mt-4 border-t border-slate-200 pt-3 text-xs font-semibold text-slate-700">{{ store_cfg.invoice_footer }}</p>{% endif %}
-        {% if store_cfg.invoice_terms %}<p class="mt-1 text-[11px] text-slate-500">{{ store_cfg.invoice_terms }}</p>{% endif %}
+        {% if doc_custom.invoice.show_signature and doc_custom.invoice.signature_placement != 'none' %}
+          <div class="mt-8 flex {% if doc_custom.invoice.signature_placement == 'left' %}justify-start{% else %}justify-end{% endif %}">
+            <div class="w-48 border-t border-slate-400 pt-1 text-center text-xs font-semibold">{{ doc_custom.invoice.authorized_signature_label|default:"Authorized Signatory" }}</div>
+          </div>
+        {% endif %}
+        {% if sale.note %}<p class="mt-4 text-xs text-slate-600"><strong>Note:</strong> {{ sale.note }}</p>{% endif %}
+        {% if doc_custom.invoice.footer_text %}<p class="mt-4 border-t border-slate-200 pt-3 text-xs font-semibold text-slate-700">{{ doc_custom.invoice.footer_text }}</p>{% endif %}
+        {% if doc_custom.invoice.terms_text %}<p class="mt-1 whitespace-pre-line text-[11px] text-slate-500">{{ doc_custom.invoice.terms_text }}</p>{% endif %}
       </div>
     </template>
   </div>
