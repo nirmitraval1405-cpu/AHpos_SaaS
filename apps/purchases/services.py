@@ -195,6 +195,10 @@ def create_or_update_purchase(
     items_data: list | None = None,
     purchase: Purchase | None = None,
     edit_reason: str = "",
+    supplier_gstin: str = "",
+    place_of_supply_code: str = "",
+    is_reverse_charge: bool = False,
+    itc_status: str = Purchase.ITCStatus.UNVERIFIED,
 ) -> Purchase:
     if supplier.shop_id != shop.id:
         raise PurchaseError("Selected supplier does not belong to this business.")
@@ -212,6 +216,8 @@ def create_or_update_purchase(
         cost_price = money(row.get("cost_price"))
         item_disc = money(row.get("discount", ZERO))
         gst_rate = money(row.get("gst_rate", ZERO))
+        cess_rate = money(row.get("cess_rate", ZERO))
+        hsn_code = (row.get("hsn_code") or "").strip()
         if gst_rate > Decimal("100.00"):
             raise PurchaseError("GST rate cannot exceed 100%.")
         prod_ids.append(pid)
@@ -221,6 +227,8 @@ def create_or_update_purchase(
             "cost_price": cost_price,
             "discount": item_disc,
             "gst_rate": gst_rate,
+            "cess_rate": cess_rate,
+            "hsn_code": hsn_code,
         })
 
     products = {
@@ -229,9 +237,21 @@ def create_or_update_purchase(
     if len(products) != len(set(prod_ids)):
         raise PurchaseError("One or more products were not found in your catalog.")
 
+    from apps.gst.services import GSTCalculationService
+    effective_sup_gstin = (supplier_gstin or supplier.tax_number or "").strip().upper()
+    supply_ctx = GSTCalculationService.resolve_supply_context(
+        store,
+        StoreSettings.for_store(store),
+        supplier=supplier,
+        party_gstin=effective_sup_gstin,
+        explicit_pos_code=place_of_supply_code,
+    )
+    supply_type = supply_ctx["supply_type"]
+
     # Recalculate every line and bill total server-side.
     subtotal = ZERO
     tax_amount = ZERO
+    cgst_sum = sgst_sum = igst_sum = utgst_sum = cess_sum = ZERO
     computed_lines = []
     new_qty_by_prod = {}
     for row in parsed_items:
@@ -241,17 +261,42 @@ def create_or_update_purchase(
             raise PurchaseError(f"Item discount cannot exceed line amount for {prod.name}.")
         net_base = (line_gross - row["discount"]).quantize(Decimal("0.01"))
         gst_amt = (net_base * row["gst_rate"] / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        line_total = (net_base + gst_amt).quantize(Decimal("0.01"))
+        cess_amt = (net_base * row["cess_rate"] / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if supply_type == "inter":
+            cgst_l = sgst_l = utgst_l = ZERO
+            igst_l = gst_amt
+        elif supply_type == "ut":
+            cgst_l = (gst_amt / Decimal("2")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            utgst_l = (gst_amt - cgst_l).quantize(Decimal("0.01"))
+            sgst_l = igst_l = ZERO
+        else:
+            cgst_l = (gst_amt / Decimal("2")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            sgst_l = (gst_amt - cgst_l).quantize(Decimal("0.01"))
+            igst_l = utgst_l = ZERO
+        total_line_tax = (gst_amt + cess_amt).quantize(Decimal("0.01"))
+        line_total = (net_base + total_line_tax).quantize(Decimal("0.01"))
         subtotal += net_base
-        tax_amount += gst_amt
+        tax_amount += total_line_tax
+        cgst_sum += cgst_l
+        sgst_sum += sgst_l
+        igst_sum += igst_l
+        utgst_sum += utgst_l
+        cess_sum += cess_amt
         new_qty_by_prod[prod.pk] = new_qty_by_prod.get(prod.pk, ZERO) + row["qty"]
         computed_lines.append({
             "product": prod,
+            "hsn_code": row["hsn_code"] or prod.hsn_code or "",
             "qty": row["qty"],
             "cost_price": row["cost_price"],
             "discount": row["discount"],
             "gst_rate": row["gst_rate"],
-            "gst_amount": gst_amt,
+            "cess_rate": row["cess_rate"],
+            "cgst_amount": cgst_l,
+            "sgst_amount": sgst_l,
+            "igst_amount": igst_l,
+            "utgst_amount": utgst_l,
+            "cess_amount": cess_amt,
+            "gst_amount": total_line_tax,
             "line_total": line_total,
         })
 
@@ -319,12 +364,24 @@ def create_or_update_purchase(
         purchase.items.all().delete()
 
     purchase.supplier = supplier
+    purchase.supplier_gstin = effective_sup_gstin
+    purchase.place_of_supply_code = supply_ctx["place_of_supply_code"]
+    purchase.supply_type = supply_type
+    purchase.is_reverse_charge = bool(is_reverse_charge)
+    if not is_edit or itc_status:
+        if itc_status in {c[0] for c in Purchase.ITCStatus.choices}:
+            purchase.itc_status = itc_status
     purchase.bill_no = clean_bill_no
     purchase.date = clean_date
     purchase.due_date = due_date
     purchase.status = status
     purchase.subtotal = subtotal
     purchase.discount = bill_discount
+    purchase.cgst_amount = cgst_sum
+    purchase.sgst_amount = sgst_sum
+    purchase.igst_amount = igst_sum
+    purchase.utgst_amount = utgst_sum
+    purchase.cess_amount = cess_sum
     purchase.tax_amount = tax_amount
     purchase.additional_charges = add_charges
     purchase.total = new_total
@@ -339,10 +396,17 @@ def create_or_update_purchase(
         PurchaseItem.objects.create(
             purchase=purchase,
             product=line["product"],
+            hsn_code=line["hsn_code"],
             qty=line["qty"],
             cost_price=line["cost_price"],
             discount=line["discount"],
             gst_rate=line["gst_rate"],
+            cess_rate=line["cess_rate"],
+            cgst_amount=line["cgst_amount"],
+            sgst_amount=line["sgst_amount"],
+            igst_amount=line["igst_amount"],
+            utgst_amount=line["utgst_amount"],
+            cess_amount=line["cess_amount"],
             gst_amount=line["gst_amount"],
             line_total=line["line_total"],
             returned_qty=ret_qty,
@@ -861,4 +925,6 @@ def approve_purchase_return(
         },
         reason=f"{ret.get_reason_display()}: {ret.notes}".strip(": "),
     )
+    from apps.gst.services import create_debit_note_for_purchase_return
+    create_debit_note_for_purchase_return(ret, actor=actor)
     return ret

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}GST Overview · AH POS{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">GST Compliance Dashboard</h1>
+      <p class="text-sm text-slate-500">{{ active_store.name }} · Period: <strong>{{ period_label }}</strong> ({{ start|date:"d M Y" }} – {{ end|date:"d M Y" }})</p>
+    </div>
+    <form method="get" class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 text-xs">
+      {% for key, lbl in preset_choices|default:"" %}{% endfor %}
+      <a href="?range=today" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'today' %}bg-brand-600 text-white{% else %}text-slate-600 hover:bg-slate-100{% endif %}">Today</a>
+      <a href="?range=week" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'week' %}bg-brand-600 text-white{% else %}text-slate-600 hover:bg-slate-100{% endif %}">This Week</a>
+      <a href="?range=month" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'month' %}bg-brand-600 text-white{% else %}text-slate-600 hover:bg-slate-100{% endif %}">This Month</a>
+      <a href="?range=prev_month" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'prev_month' %}bg-brand-600 text-white{% else %}text-slate-600 hover:bg-slate-100{% endif %}">Prev Month</a>
+      <a href="?range=fy" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'fy' %}bg-brand-600 text-white{% else %}text-slate-600 hover:bg-slate-100{% endif %}">FY</a>
+      <input type="hidden" name="range" value="custom">
+      <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" class="rounded-lg border border-slate-200 px-2 py-1 text-xs">
+      <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" class="rounded-lg border border-slate-200 px-2 py-1 text-xs">
+      <button class="rounded-xl bg-slate-900 px-3 py-1.5 font-semibold text-white">Apply</button>
+    </form>
+  </div>
+
+  {% include "gst/_nav.html" %}
+
+  <!-- Net Liability Highlight -->
+  <div class="grid gap-4 sm:grid-cols-3">
+    <div class="rounded-2xl border border-slate-200 bg-white p-5">
+      <p class="text-xs font-medium text-slate-500">Net Output Tax (After Credit Notes)</p>
+      <p class="mt-1 text-2xl font-bold text-slate-900">₹{{ dash.net_output_tax|floatformat:2 }}</p>
+      <p class="mt-1 text-xs text-slate-400">Credit notes deducted: ₹{{ dash.credit_note_tax|floatformat:2 }}</p>
+    </div>
+    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5">
+      <p class="text-xs font-medium text-emerald-800">Verified Eligible ITC</p>
+      <p class="mt-1 text-2xl font-bold text-emerald-700">₹{{ dash.purchases.eligible_itc|floatformat:2 }}</p>
+      <p class="mt-1 text-xs text-emerald-700">Unverified input tax: ₹{{ dash.purchases.unverified_itc|floatformat:2 }}</p>
+    </div>
+    <div class="rounded-2xl border border-brand-200 bg-brand-50/50 p-5">
+      <p class="text-xs font-medium text-brand-800">Estimated Net GST Payable</p>
+      <p class="mt-1 text-2xl font-bold text-brand-700">₹{{ dash.net_payable_est|floatformat:2 }}</p>
+      <p class="mt-1 text-xs text-brand-700">Preparation estimate only — verify before portal filing</p>
+    </div>
+  </div>
+
+  <!-- Sales & Purchase Summaries -->
+  <div class="grid gap-5 lg:grid-cols-2">
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 class="text-base font-bold text-slate-900">Outward Sales Tax Summary</h2>
+        <span class="text-xs text-slate-500">B2B: {{ dash.sales.b2b_count }} · B2C: {{ dash.sales.b2c_count }}</span>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <div><p class="text-xs text-slate-500">Total Sales</p><p class="font-bold">₹{{ dash.sales.total_sales|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Taxable Sales</p><p class="font-bold">₹{{ dash.sales.taxable_sales|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Exempt Sales</p><p class="font-bold">₹{{ dash.sales.exempt_sales|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Nil-Rated</p><p class="font-bold">₹{{ dash.sales.nil_rated_sales|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">CGST Collected</p><p class="font-bold text-brand-700">₹{{ dash.sales.cgst|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">SGST / UTGST</p><p class="font-bold text-brand-700">₹{{ dash.sales.sgst|add:dash.sales.utgst|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">IGST Collected</p><p class="font-bold text-brand-700">₹{{ dash.sales.igst|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Cess Collected</p><p class="font-bold text-slate-700">₹{{ dash.sales.cess|floatformat:2 }}</p></div>
+      </div>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 class="text-base font-bold text-slate-900">Inward Purchase Tax &amp; ITC Summary</h2>
+        <a href="{% url 'gst:itc' %}" class="text-xs font-semibold text-brand-600 hover:underline">Manage ITC →</a>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <div><p class="text-xs text-slate-500">Total Purchases</p><p class="font-bold">₹{{ dash.purchases.total_purchases|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Taxable Base</p><p class="font-bold">₹{{ dash.purchases.taxable|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Recorded Input Tax</p><p class="font-bold">₹{{ dash.purchases.recorded_input_tax|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-emerald-700">Eligible ITC</p><p class="font-bold text-emerald-700">₹{{ dash.purchases.eligible_itc|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Purchase CGST</p><p class="font-bold">₹{{ dash.purchases.cgst|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Purchase SGST/UT</p><p class="font-bold">₹{{ dash.purchases.sgst|add:dash.purchases.utgst|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-slate-500">Purchase IGST</p><p class="font-bold">₹{{ dash.purchases.igst|floatformat:2 }}</p></div>
+        <div><p class="text-xs text-rose-700">Ineligible ITC</p><p class="font-bold text-rose-700">₹{{ dash.purchases.ineligible_itc|floatformat:2 }}</p></div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -280,7 +280,7 @@ class DashboardView(ShopRequiredMixin, TemplateView):
         customers_total = Customer.objects.filter(sale_store_q, shop=shop).count()
         customers_active = Customer.objects.filter(sale_store_q, shop=shop, is_active=True).count()
 
-        products_qs = Product.objects.filter(shop=shop).for_store(active_store).with_stock(store=active_store)
+        products_qs = Product.objects.filter(shop=shop).active_only().for_store(active_store).with_stock(store=active_store)
         low_stock_qs = products_qs.filter(stock__lte=F("reorder_level")).order_by("stock", "name")
         low_stock_count = low_stock_qs.count()
         out_of_stock_count = products_qs.filter(stock__lte=0).count()
@@ -385,6 +385,7 @@ def global_search(request):
     if perms.get("products"):
         prods = (
             Product.objects.filter(shop=shop)
+            .alive()
             .for_store(active_store)
             .filter(Q(name__icontains=q) | Q(sku__icontains=q) | Q(barcode__icontains=q))
             .with_stock(store=active_store)

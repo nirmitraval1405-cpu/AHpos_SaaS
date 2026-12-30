@@ -1,7 +1,7 @@
 from decimal import Decimal
 import zlib
 
-from .barcode import barcode_bits, qr_matrix
+from .barcode import barcode_bits, barcode_layout_metrics, qr_matrix
 
 MM_TO_PT = 72.0 / 25.4
 
@@ -18,16 +18,20 @@ def _draw_text(ops: list[str], x: float, y: float, text: str, *, size: float = 7
 
 def _draw_label(ops: list[str], x0: float, y0: float, w: float, h: float, item: dict, cfg: dict, store_name: str, currency: str):
     cur = "Rs." if currency == "₹" else currency
-    pad = 4.0
-    ops.append(f"0.85 w 0.85 0.88 0.92 RG {x0:.2f} {y0:.2f} {w:.2f} {h:.2f} re S 0 0 0 RG 0 0 0 rg")
+    is_roll = cfg.get("paper_type", "a4") in ("thermal", "sticker")
+    pad = 3.5 if is_roll else 4.0
+    if not is_roll:
+        ops.append(f"0.85 w 0.85 0.88 0.92 RG {x0:.2f} {y0:.2f} {w:.2f} {h:.2f} re S 0 0 0 RG 0 0 0 rg")
+    else:
+        ops.append("0 0 0 RG 0 0 0 rg")
 
-    y = y0 + h - pad - 7
+    y = y0 + h - pad - 7.5
     if cfg.get("show_store_name") and store_name:
         _draw_text(ops, x0 + pad, y, store_name[:28], size=6.5, bold=True)
         y -= 8.5
 
     if cfg.get("show_product_name", True):
-        _draw_text(ops, x0 + pad, y, (item["name"] or "")[:32], size=8.0, bold=True)
+        _draw_text(ops, x0 + pad, y, (item["name"] or "")[:30], size=8.0, bold=True)
         y -= 9.5
 
     meta_parts = []
@@ -42,8 +46,8 @@ def _draw_label(ops: list[str], x0: float, y0: float, w: float, h: float, item: 
     if cfg.get("show_weight") and item.get("weight"):
         meta_parts.append(item["weight"])
     if meta_parts:
-        _draw_text(ops, x0 + pad, y, " | ".join(meta_parts)[:42], size=6.0)
-        y -= 7.5
+        _draw_text(ops, x0 + pad, y, " | ".join(meta_parts)[:38], size=6.5, bold=is_roll)
+        y -= 7.8
 
     # Price row
     price_parts = []
@@ -58,53 +62,70 @@ def _draw_label(ops: list[str], x0: float, y0: float, w: float, h: float, item: 
     if cfg.get("show_gst") and item.get("gst_rate"):
         price_parts.append(f"GST {item['gst_rate']}%")
     if price_parts:
-        _draw_text(ops, x0 + pad, y, "  ".join(price_parts)[:44], size=7.0, bold=True)
-        y -= 8.5
+        _draw_text(ops, x0 + pad, y, "  ".join(price_parts)[:40], size=7.5, bold=True)
+        y -= 8.8
 
-    # Barcode graphic
+    # Barcode graphic (snapped to exact integer printer-dot modules for crisp thermal output)
     code = (item.get("barcode") or item.get("sku") or "").strip()
     btype = cfg.get("barcode_type", "code128")
     if cfg.get("show_barcode", True) and code:
-        num_h = 8.0 if cfg.get("show_barcode_number", True) else 1.5
-        avail_h = max(10.0, y - (y0 + pad + num_h))
+        text_pt = max(5.0, min(14.0, float(cfg.get("barcode_text_pt") or 6.5)))
+        num_h = (text_pt + 2.5) if cfg.get("show_barcode_number", True) else 2.0
+        by = y0 + pad + num_h
+        max_avail_h = max(12.0, y - by)
+        dpi = int(cfg.get("printer_dpi") or (203 if is_roll else 300))
+        bw_val = float(cfg.get("barcode_width_mm") or 0)
+        metrics = barcode_layout_metrics(
+            code,
+            btype,
+            label_width_mm=w / MM_TO_PT,
+            label_height_mm=h / MM_TO_PT,
+            dpi=dpi,
+            barcode_width_mm=bw_val if bw_val > 0 else None,
+            barcode_height_mm=float(cfg.get("barcode_height_mm") or 9.0),
+            scale_pct=float(cfg.get("barcode_scale_pct") or 100.0),
+            quiet_left_mm=float(cfg["quiet_left_mm"]) if cfg.get("quiet_left_mm") is not None else None,
+            quiet_right_mm=float(cfg["quiet_right_mm"]) if cfg.get("quiet_right_mm") is not None else None,
+        )
+        req_h_pt = float(metrics.get("height_mm") or 9.0) * MM_TO_PT
+        avail_h = min(max_avail_h, max(12.0, req_h_pt))
         avail_w = max(20.0, w - 2 * pad)
         if btype == "qr":
             mat = qr_matrix(code)
             side = min(avail_h, avail_w)
             cell = side / len(mat)
             bx = x0 + (w - side) / 2
-            by = y0 + pad + num_h
             for r, row in enumerate(mat):
                 for c, val in enumerate(row):
                     if val:
                         ops.append(f"{bx + c * cell:.2f} {by + side - (r + 1) * cell:.2f} {cell:.2f} {cell:.2f} re f")
         else:
-            bits = barcode_bits(code, btype)
+            bits = metrics.get("bits") or barcode_bits(code, btype)
             if bits:
-                mod_w = avail_w / len(bits)
-                by = y0 + pad + num_h
+                dot_pt = 72.0 / dpi
+                mod_w = max(1, int(metrics.get("module_dots") or 2)) * dot_pt
+                lq_pt = float(metrics.get("left_quiet_dots") or (7 * metrics.get("module_dots", 2))) * dot_pt
+                rq_pt = float(metrics.get("right_quiet_dots") or (7 * metrics.get("module_dots", 2))) * dot_pt
+                total_w_pt = mod_w * len(bits) + lq_pt + rq_pt
+                start_x = x0 + max(1.0, (w - total_w_pt) / 2) + lq_pt
                 i = 0
                 while i < len(bits):
                     if bits[i]:
                         j = i + 1
                         while j < len(bits) and bits[j]:
                             j += 1
-                        ops.append(f"{x0 + pad + i * mod_w:.2f} {by:.2f} {(j - i) * mod_w:.2f} {avail_h:.2f} re f")
+                        ops.append(f"{start_x + i * mod_w:.2f} {by:.2f} {(j - i) * mod_w:.2f} {avail_h:.2f} re f")
                         i = j
                     else:
                         i += 1
         if cfg.get("show_barcode_number", True):
-            _draw_text(ops, x0 + pad, y0 + pad + 1.5, code[:32], size=6.2)
+            _draw_text(ops, x0 + pad, y0 + pad + 1.5, code[:32], size=text_pt, bold=True)
 
 
 def build_labels_pdf(items: list[dict], cfg: dict, store_name: str, currency: str = "₹") -> bytes:
     """Build a multi-page vector PDF 1.4 document with exact physical mm label dimensions."""
     w_mm = float(cfg.get("width_mm") or 50)
     h_mm = float(cfg.get("height_mm") or 30)
-    if cfg.get("orientation") == "landscape" and h_mm > w_mm:
-        w_mm, h_mm = h_mm, w_mm
-    elif cfg.get("orientation") == "portrait" and w_mm > h_mm:
-        w_mm, h_mm = h_mm, w_mm
 
     lbl_w = max(15.0, w_mm) * MM_TO_PT
     lbl_h = max(10.0, h_mm) * MM_TO_PT
@@ -117,13 +138,16 @@ def build_labels_pdf(items: list[dict], cfg: dict, store_name: str, currency: st
             _draw_label(ops, 0, 0, lbl_w, lbl_h, item, cfg, store_name, currency)
             pages_ops.append((lbl_w, lbl_h, ops))
     else:
-        page_w = 210.0 * MM_TO_PT
-        page_h = 297.0 * MM_TO_PT
+        is_landscape = cfg.get("orientation") == "landscape"
+        page_w = (297.0 if is_landscape else 210.0) * MM_TO_PT
+        page_h = (210.0 if is_landscape else 297.0) * MM_TO_PT
         margin = max(0.0, float(cfg.get("margin_mm") or 6)) * MM_TO_PT
         gap_x = max(0.0, float(cfg.get("gap_x_mm") or 3)) * MM_TO_PT
         gap_y = max(0.0, float(cfg.get("gap_y_mm") or 3)) * MM_TO_PT
-        cols = max(1, int(cfg.get("cols") or 3))
-        rows = max(1, int(cfg.get("rows") or 8))
+        max_cols = max(1, int((page_w - 2 * margin + gap_x) // (lbl_w + gap_x)))
+        max_rows = max(1, int((page_h - 2 * margin + gap_y) // (lbl_h + gap_y)))
+        cols = min(max(1, int(cfg.get("cols") or 3)), max_cols)
+        rows = min(max(1, int(cfg.get("rows") or 8)), max_rows)
         per_page = cols * rows
 
         for start in range(0, max(1, len(items)), per_page):
@@ -134,7 +158,7 @@ def build_labels_pdf(items: list[dict], cfg: dict, store_name: str, currency: st
                 c = idx % cols
                 x0 = margin + c * (lbl_w + gap_x)
                 y0 = page_h - margin - (r + 1) * lbl_h - r * gap_y
-                if x0 + lbl_w <= page_w and y0 >= 0:
+                if x0 + lbl_w <= page_w + 1 and y0 >= -1:
                     _draw_label(ops, x0, y0, lbl_w, lbl_h, item, cfg, store_name, currency)
             pages_ops.append((page_w, page_h, ops))
 

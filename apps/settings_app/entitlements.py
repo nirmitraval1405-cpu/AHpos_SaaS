@@ -12,6 +12,16 @@ FEATURE_DESCRIPTIONS = {
     "barcode_templates": "Save and manage custom store barcode label templates.",
     "cash_audit": "Monitor all cashiers, review shift variances, and export CSV/PDF cash audit reports.",
     "cash_reopen": "Reopen closed cash shifts and adjust opening cash floats with full audit history.",
+    "advanced_filters": "Multi-facet inventory filters (supplier, type, price range, GST, status) and custom column views.",
+    "product_bulk_ops": "Bulk price, discount, GST, HSN, category, brand, and stock adjustments.",
+    "advanced_import_export": "Excel (.xlsx) import/export, custom column mapping, and update/upsert modes.",
+    "product_pdf_export": "Export custom product catalogs as branded PDF reports.",
+    "product_activity": "Track detailed product change history, stock audits, and price changes.",
+    "product_duplicate_finder": "Scan catalog for duplicate names, SKUs, and barcodes.",
+    "product_merge": "Merge duplicate products while preserving sales, purchase, and stock history.",
+    "product_maintenance": "Run inventory diagnostics (missing SKU/barcode, validation checks, inactive reports).",
+    "inventory_valuation": "Full cost vs retail inventory valuation and margin breakdown.",
+    "product_purge": "Permanently purge unused soft-deleted products.",
 }
 
 

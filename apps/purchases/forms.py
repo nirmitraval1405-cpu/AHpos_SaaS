@@ -48,12 +48,24 @@ class PurchaseForm(forms.ModelForm):
 
     def __init__(self, *args, shop=None, store=None, is_posted_edit=False, **kwargs):
         super().__init__(*args, **kwargs)
+        for opt in ("discount", "additional_charges", "date"):
+            if opt in self.fields:
+                self.fields[opt].required = False
         if shop is not None:
             sq = Store.scoped_q(store)
             self.fields["supplier"].queryset = Supplier.objects.filter(sq, shop=shop, is_active=True).order_by("name")
         if is_posted_edit:
             self.fields["status"].choices = [(Purchase.Status.POSTED, "Posted")]
             self.fields["edit_reason"].required = True
+
+    def clean_discount(self):
+        return self.cleaned_data.get("discount") or ZERO
+
+    def clean_additional_charges(self):
+        return self.cleaned_data.get("additional_charges") or ZERO
+
+    def clean_date(self):
+        return self.cleaned_data.get("date") or timezone.localdate()
 
 
 class ItemForm(forms.ModelForm):
@@ -70,10 +82,19 @@ class ItemForm(forms.ModelForm):
 
     def __init__(self, *args, shop=None, store=None, **kwargs):
         super().__init__(*args, **kwargs)
+        for opt in ("discount", "gst_rate"):
+            if opt in self.fields:
+                self.fields[opt].required = False
         if shop is not None:
             self.fields["product"].queryset = (
-                Product.objects.filter(shop=shop).for_store(store).order_by("name")
+                Product.objects.filter(shop=shop, is_deleted=False).for_store(store).order_by("name")
             )
+
+    def clean_discount(self):
+        return self.cleaned_data.get("discount") or ZERO
+
+    def clean_gst_rate(self):
+        return self.cleaned_data.get("gst_rate") or ZERO
 
 
 ItemFormSet = inlineformset_factory(Purchase, PurchaseItem, form=ItemForm, extra=1, can_delete=True)

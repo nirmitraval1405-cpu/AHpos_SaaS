@@ -33,6 +33,7 @@ urlpatterns = [
     path("sales/", include("apps.sales.urls")),
     path("cash/", include("apps.cash.urls")),
     path("reports/", include("apps.reports.urls")),
+    path("gst/", include("apps.gst.urls")),
     path("settings/", include("apps.settings_app.urls")),
     path("store-settings/", include("apps.settings_app.store_urls")),
     path("pos/", sales_views.pos, name="pos"),

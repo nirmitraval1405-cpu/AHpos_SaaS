@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Sales Return · {{ sale.invoice_no }}{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Create Sales Return &amp; Credit Note</h1>
+      <p class="text-sm text-slate-500">Original Invoice: <strong>{{ sale.invoice_no }}</strong> ({{ sale.created_at|date:"d M Y" }}) · Preserves original GST rates and splits.</p>
+    </div>
+    <a href="{% url 'sale_detail' sale.pk %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700">← Back to Invoice</a>
+  </div>
+
+  <form method="post" class="space-y-5 rounded-2xl border border-slate-200 bg-white p-6">
+    {% csrf_token %}
+    <div class="grid gap-4 sm:grid-cols-3 text-sm">
+      {% for field in form %}
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<p class="mt-1 text-xs text-rose-600">{{ field.errors.0 }}</p>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="overflow-x-auto rounded-xl border border-slate-200">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 font-semibold uppercase text-slate-500">
+          <tr><th class="px-4 py-3">Product</th><th class="px-4 py-3 text-right">Sold Qty</th><th class="px-4 py-3 text-right">Returnable</th><th class="px-4 py-3 text-right">Orig. Price</th><th class="px-4 py-3 text-right">Orig. GST %</th><th class="px-4 py-3 w-36 text-right">Return Qty</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for it in items %}
+            <tr>
+              <td class="px-4 py-3 font-semibold text-slate-900">{{ it.product.name }}</td>
+              <td class="px-4 py-3 text-right">{{ it.qty }}</td>
+              <td class="px-4 py-3 text-right font-semibold">{{ it.returnable_qty }}</td>
+              <td class="px-4 py-3 text-right">₹{{ it.price }}</td>
+              <td class="px-4 py-3 text-right">{{ it.gst_rate }}%</td>
+              <td class="px-4 py-3"><input type="number" name="ret_qty_{{ it.pk }}" min="0" max="{{ it.returnable_qty }}" step="0.01" value="0" class="pos-input text-right"></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">All items on this invoice have already been returned.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if items %}
+      <div class="flex justify-end">
+        <button type="submit" class="rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Issue Return &amp; Credit Note</button>
+      </div>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

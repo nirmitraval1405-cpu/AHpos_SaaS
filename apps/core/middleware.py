@@ -57,7 +57,11 @@ class TenantMiddleware:
                         or "/ledger/export/" in path
                         or "/audit/export/" in path
                         or "/labels/pdf/" in path
-                        or request.GET.get("export") in ("csv", "json", "pdf")
+                        or "/hsn/export-products/" in path
+                        or "/products/export/" in path
+                        or "/products/import/sample/" in path
+                        or "/pdf/" in path
+                        or request.GET.get("export") in ("csv", "json", "pdf", "xlsx")
                     )
                     if is_export:
                         return _deny_imp(
@@ -69,6 +73,7 @@ class TenantMiddleware:
                         path.startswith("/reports/")
                         or path.startswith("/payables/")
                         or path.startswith("/cash/audit/")
+                        or path.startswith("/gst/")
                     ):
                         return _deny_imp(
                             "Financial reports are hidden during this support session unless enabled by the store owner in Settings → Security.",

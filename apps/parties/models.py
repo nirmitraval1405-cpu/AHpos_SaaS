@@ -26,6 +26,8 @@ class Party(TenantModel):
     address = models.TextField(blank=True)
     shipping_address = models.TextField("Shipping address", blank=True)
     city = models.CharField("City", max_length=100, blank=True)
+    state = models.CharField("State", max_length=60, blank=True)
+    state_code = models.CharField("State Code", max_length=2, blank=True)
     country = models.CharField("Country", max_length=100, blank=True, default="India")
     notes = models.TextField("Notes", blank=True)
     is_active = models.BooleanField("Is active", default=True)

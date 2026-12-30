@@ -374,3 +374,48 @@ class SupplierPayablesAndPurchasesTests(TestCase):
         self.assertEqual(csv_res.status_code, 200)
         self.assertIn("1500.00", csv_res.content.decode())
         self.assertIn("1250.00", csv_res.content.decode())
+
+    def test_purchase_add_http_post_handles_blank_optional_fields_and_shows_errors(self):
+        self.client.force_login(self.owner)
+        # Posting with blank optional discount/gst/additional_charges succeeds and redirects to purchase_detail
+        res = self.client.post(
+            reverse("purchase_add"),
+            {
+                "supplier": self.supplier.pk,
+                "bill_no": "",
+                "date": date.today().isoformat(),
+                "due_date": "",
+                "status": Purchase.Status.POSTED,
+                "discount": "",
+                "additional_charges": "",
+                "notes": "",
+                "items-TOTAL_FORMS": "1",
+                "items-INITIAL_FORMS": "0",
+                "items-MIN_NUM_FORMS": "0",
+                "items-MAX_NUM_FORMS": "1000",
+                "items-0-product": self.prod_a.pk,
+                "items-0-qty": "3",
+                "items-0-cost_price": "400.00",
+                "items-0-discount": "",
+                "items-0-gst_rate": "",
+            },
+        )
+        self.assertEqual(res.status_code, 302)
+        p = Purchase.objects.get(shop=self.shop)
+        self.assertEqual(p.total, Decimal("1200.00"))
+        self.assertEqual(self.prod_a.stock_for_store(self.store), Decimal("3.00"))
+
+        # Empty items submission shows error banner on form instead of failing silently
+        bad = self.client.post(
+            reverse("purchase_add"),
+            {
+                "supplier": self.supplier.pk,
+                "status": Purchase.Status.POSTED,
+                "items-TOTAL_FORMS": "1",
+                "items-INITIAL_FORMS": "0",
+                "items-MIN_NUM_FORMS": "0",
+                "items-MAX_NUM_FORMS": "1000",
+            },
+        )
+        self.assertEqual(bad.status_code, 200)
+        self.assertContains(bad, "Please check the highlighted purchase fields and line items.")

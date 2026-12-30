@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Credit Notes & Sales Returns · AH POS{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Credit Notes &amp; Sales Returns</h1>
+    <p class="text-sm text-slate-500">Full/partial sales return credit notes preserving original invoice GST rates and stock restoration.</p>
+  </div>
+  {% include "gst/_nav.html" %}
+
+  <div class="grid gap-6 lg:grid-cols-3">
+    <form method="post" class="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+      {% csrf_token %}
+      <h2 class="text-sm font-bold text-slate-900">Issue Manual Credit Note</h2>
+      {% for field in form %}
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<p class="mt-1 text-xs text-rose-600">{{ field.errors.0 }}</p>{% endif %}
+        </div>
+      {% endfor %}
+      <button type="submit" class="w-full rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white">Issue Credit Note</button>
+    </form>
+
+    <div class="space-y-5 lg:col-span-2">
+      <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Issued Credit Notes</h2></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 font-semibold uppercase text-slate-500">
+              <tr><th class="px-4 py-3">Note #</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Customer</th><th class="px-4 py-3">Orig. Invoice</th><th class="px-4 py-3 text-right">Taxable</th><th class="px-4 py-3 text-right">Total</th><th class="px-4 py-3">Reason</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for n in notes %}
+                <tr>
+                  <td class="px-4 py-3 font-mono font-bold">{{ n.note_no }}</td>
+                  <td class="px-4 py-3 text-slate-500">{{ n.issue_date|date:"d M Y" }}</td>
+                  <td class="px-4 py-3">{{ n.party_name }}</td>
+                  <td class="px-4 py-3 font-mono">{% if n.sale %}<a href="{% url 'sale_detail' n.sale_id %}" class="text-brand-600 hover:underline">{{ n.sale.invoice_no }}</a>{% else %}—{% endif %}</td>
+                  <td class="px-4 py-3 text-right">₹{{ n.taxable_amount }}</td>
+                  <td class="px-4 py-3 text-right font-bold">₹{{ n.total }}</td>
+                  <td class="px-4 py-3 text-slate-600">{{ n.reason|truncatechars:40 }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No credit notes issued yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Sales Return History</h2></div>
+        <div class="divide-y divide-slate-100 text-xs">
+          {% for r in returns %}
+            <div class="flex items-center justify-between px-5 py-3">
+              <div>
+                <p class="font-bold text-slate-900">{{ r.return_no }} · Invoice {{ r.sale.invoice_no }}</p>
+                <p class="text-slate-500">{{ r.return_date|date:"d M Y" }} · {{ r.get_refund_mode_display }} · {{ r.reason }}</p>
+              </div>
+              <span class="font-bold text-rose-700">-₹{{ r.total }}</span>
+            </div>
+          {% empty %}
+            <p class="px-5 py-6 text-center text-slate-500">No sales returns recorded yet (create returns from any Sales Invoice).</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

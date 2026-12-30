@@ -4,6 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.catalog.models import Product, StockMovement
+from apps.gst.services import GSTCalculationService, GSTError
 from apps.parties.models import Customer
 from apps.settings_app.models import StoreSettings
 from apps.tenants.models import Store
@@ -62,6 +63,7 @@ def create_sale(shop, user, data, store=None):
 
     wanted = {}
     new_price = {}
+    line_discounts = {}
     for row in data["items"]:
         qty = money(row["qty"])
         if qty <= 0:
@@ -69,14 +71,16 @@ def create_sale(shop, user, data, store=None):
         pid = int(row["product"])
         wanted[pid] = wanted.get(pid, 0) + qty
         if row.get("price") is not None:
-            new_price[int(row["product"])] = money(row["price"])
+            new_price[pid] = money(row["price"])
+        if row.get("line_discount") is not None:
+            line_discounts[pid] = (line_discounts.get(pid, Decimal("0.00")) + money(row["line_discount"])).quantize(Decimal("0.01"))
     if not wanted:
         raise SaleError("The bill is empty.")
     if cfg.require_opening_cash and active_shift is None:
         raise SaleError("Opening cash float is required. Please start a cash shift before billing.")
 
     products = {p.pk: p for p in Product.objects.select_for_update()
-                .filter(shop=shop, pk__in=wanted).order_by("pk")}
+                .filter(shop=shop, is_deleted=False, is_active=True, pk__in=wanted).order_by("pk")}
     if len(products) != len(wanted):
         raise SaleError("Product not found.")
 
@@ -86,36 +90,25 @@ def create_sale(shop, user, data, store=None):
                 raise SaleError("Only a manager or owner can change prices.")
             products[pid].sell_price = price   # this bill only, not saved
 
-    subtotal = tax = Decimal("0")
-    item_rates = {}
     for pid, qty in wanted.items():
         p = products[pid]
         if cfg.stock_management_enabled and not cfg.allow_negative_stock:
             stock = Product.objects.with_stock(store=store).get(pk=pid).stock
             if qty > stock:
                 raise SaleError(f"Not enough stock for {p.name}.")
-        line = money(p.sell_price * qty)
-        subtotal += line
-        rate = (p.gst_rate if cfg.product_level_tax else cfg.default_gst_rate) if cfg.gst_enabled else Decimal("0")
-        item_rates[pid] = rate
-        if cfg.tax_calc_mode == "exclusive":
-            tax += line * rate / Decimal("100")
-        else:
-            tax += line * rate / (Decimal("100") + rate)
 
     discount = money(data.get("discount") or 0)
-    if discount > 0 and not cfg.enable_discounts:
+    pre_subtotal = sum((money(products[pid].sell_price * qty) for pid, qty in wanted.items()), Decimal("0.00"))
+    total_line_disc = sum(line_discounts.values(), Decimal("0.00"))
+    total_requested_disc = (discount + total_line_disc).quantize(Decimal("0.01"))
+    if total_requested_disc > 0 and not cfg.enable_discounts:
         raise SaleError("Discounts are disabled for this store.")
-    if discount > subtotal:
+    if total_requested_disc > pre_subtotal:
         raise SaleError("Discount is more than the bill.")
-    if subtotal > 0 and cfg.max_discount_pct < Decimal("100"):
-        max_disc = money(subtotal * cfg.max_discount_pct / Decimal("100"))
-        if discount > max_disc:
+    if pre_subtotal > 0 and cfg.max_discount_pct < Decimal("100"):
+        max_disc = money(pre_subtotal * cfg.max_discount_pct / Decimal("100"))
+        if total_requested_disc > max_disc:
             raise SaleError(f"Discount exceeds maximum allowed ({cfg.max_discount_pct}%).")
-
-    taxable_after_disc = subtotal - discount
-    tax = money(tax * taxable_after_disc / subtotal) if subtotal else money(0)
-    total = taxable_after_disc + tax if cfg.tax_calc_mode == "exclusive" else taxable_after_disc
 
     payments = [(p["mode"], money(p["amount"])) for p in data.get("payments", [])]
     allowed_modes = set(cfg.enabled_payment_modes())
@@ -135,6 +128,32 @@ def create_sale(shop, user, data, store=None):
             raise SaleError("Customer phone number is required by store settings.")
     elif not cfg.enable_guest_checkout:
         raise SaleError("Guest checkout is disabled. Please select a customer.")
+
+    gst_items = [
+        {
+            "product": products[pid],
+            "qty": qty,
+            "unit_price": products[pid].sell_price,
+            "line_discount": line_discounts.get(pid, Decimal("0.00")),
+        }
+        for pid, qty in wanted.items()
+    ]
+    try:
+        gst_calc = GSTCalculationService.calculate_invoice(
+            store=store,
+            cfg=cfg,
+            items=gst_items,
+            invoice_discount=discount,
+            customer=customer,
+            explicit_pos_code=(data.get("place_of_supply_code") or "").strip(),
+            is_reverse_charge=data.get("is_reverse_charge"),
+        )
+    except GSTError as exc:
+        raise SaleError(str(exc)) from exc
+
+    subtotal = gst_calc["gross_amount"]
+    tax = gst_calc["total_tax"]
+    total = gst_calc["final_amount"]
 
     # Loyalty points redemption
     redeem_req = int(data.get("redeem_points") or 0)
@@ -202,16 +221,53 @@ def create_sale(shop, user, data, store=None):
     sale = Sale.objects.create(
         shop=shop, store=store, shift=active_shift, user=user, customer=customer, key=data["key"],
         invoice_no=invoice_no,
-        subtotal=subtotal, discount=discount, tax=tax, total=payable_total,
+        subtotal=subtotal, discount=gst_calc["discount_amount"],
+        taxable_amount=gst_calc["taxable_amount"],
+        cgst_amount=gst_calc["cgst"],
+        sgst_amount=gst_calc["sgst"],
+        igst_amount=gst_calc["igst"],
+        utgst_amount=gst_calc["utgst"],
+        cess_amount=gst_calc["cess"],
+        tax=tax,
+        round_off=gst_calc["round_off"],
+        total=payable_total,
+        supply_type=gst_calc["supply_type"],
+        place_of_supply=gst_calc["place_of_supply"],
+        place_of_supply_code=gst_calc["place_of_supply_code"],
+        invoice_type="b2b" if gst_calc["is_b2b"] else "b2c",
+        is_reverse_charge=gst_calc["is_reverse_charge"],
+        supplier_gstin_snapshot=gst_calc["supplier_gstin"],
+        customer_gstin_snapshot=gst_calc["party_gstin"],
         paid_amount=paid_settled, due_amount=credit_due,
         loyalty_points_earned=earned_points, loyalty_points_redeemed=redeemed_used,
         loyalty_discount=loyalty_discount)
 
-    for pid, qty in wanted.items():
-        p = products[pid]
-        SaleItem.objects.create(sale=sale, product=p, qty=qty,
-                                price=p.sell_price, gst_rate=item_rates[pid])
-        StockMovement.objects.create(shop=shop, store=store, product=p, qty=-qty,
+    for ln in gst_calc["lines"]:
+        p = ln["product"]
+        SaleItem.objects.create(
+            sale=sale,
+            product=p,
+            hsn_code=ln["hsn_code"],
+            unit=ln["unit"],
+            tax_category=ln["tax_category"],
+            qty=ln["qty"],
+            price=ln["unit_price"],
+            discount_amount=ln["discount_amount"],
+            taxable_amount=ln["taxable_amount"],
+            gst_rate=ln["gst_rate"],
+            cgst_rate=ln["cgst_rate"],
+            sgst_rate=ln["sgst_rate"],
+            igst_rate=ln["igst_rate"],
+            utgst_rate=ln["utgst_rate"],
+            cess_rate=ln["cess_rate"],
+            cgst_amount=ln["cgst_amount"],
+            sgst_amount=ln["sgst_amount"],
+            igst_amount=ln["igst_amount"],
+            utgst_amount=ln["utgst_amount"],
+            cess_amount=ln["cess_amount"],
+            tax_amount=ln["tax_amount"],
+        )
+        StockMovement.objects.create(shop=shop, store=store, product=p, qty=-ln["qty"],
                                      kind="sale", note=sale.invoice_no)
     remaining_change = change
     for idx, (mode, amount) in enumerate(non_credit):

@@ -52,10 +52,32 @@ class TaxGstForm(TailwindFormMixin, forms.ModelForm):
     class Meta:
         model = StoreSettings
         fields = [
-            "gst_enabled", "gst_registration_type", "tax_calc_mode", "tax_scope",
-            "default_gst_rate", "cgst_rate", "sgst_rate", "igst_rate", "utgst_rate",
-            "hsn_required", "product_level_tax",
+            "gst_enabled", "gst_registration_type", "legal_name", "trade_name",
+            "pan_number", "state_code", "gst_registration_date", "default_place_of_supply",
+            "tax_calc_mode", "tax_scope", "default_gst_rate", "cgst_rate", "sgst_rate",
+            "igst_rate", "utgst_rate", "composition_rate", "default_gst_invoice_format",
+            "enable_reverse_charge", "hsn_required", "product_level_tax",
         ]
+        widgets = {
+            "gst_registration_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for opt in ("composition_rate", "default_gst_invoice_format"):
+            if opt in self.fields:
+                self.fields[opt].required = False
+
+    def clean_composition_rate(self):
+        val = self.cleaned_data.get("composition_rate")
+        if val in (None, ""):
+            return self.instance.composition_rate if self.instance and self.instance.pk else 1
+        return val
+
+    def clean_default_gst_invoice_format(self):
+        return self.cleaned_data.get("default_gst_invoice_format") or (
+            self.instance.default_gst_invoice_format if self.instance and self.instance.pk else "a4"
+        )
 
 
 class InvoiceSettingsForm(TailwindFormMixin, forms.ModelForm):

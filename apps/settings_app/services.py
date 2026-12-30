@@ -272,7 +272,7 @@ def build_in_app_alerts(shop, settings_obj, store=None) -> list[dict]:
     alerts = []
     if settings_obj.notify_low_stock:
         low_rows = list(
-            Product.objects.filter(shop=shop)
+            Product.objects.filter(shop=shop, is_deleted=False, is_active=True)
             .for_store(store)
             .with_stock(store=store)
             .filter(stock__lte=F("reorder_level"))

@@ -1,30 +1,35 @@
 {% if view_mode == 'grid' %}
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {% for p in products %}
-      <div class="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-brand-400">
+      <div class="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-brand-400 {% if p.is_deleted %}opacity-75{% endif %}">
         <div class="flex items-start justify-between gap-2">
           {% if can_manage %}
             <input type="checkbox" name="product_ids" value="{{ p.pk }}" x-model="selectedIds"
                    class="h-4 w-4 rounded border-slate-300 text-brand-600">
           {% endif %}
-          {% if p.stock <= 0 %}
-            <span class="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Out of stock</span>
-          {% elif p.stock <= p.reorder_level %}
-            <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Low: {{ p.stock|floatformat:"-2" }}</span>
-          {% else %}
-            <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Stock: {{ p.stock|floatformat:"-2" }}</span>
-          {% endif %}
+          <div class="flex items-center gap-1.5">
+            {% if not p.is_active and not p.is_deleted %}
+              <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">Inactive</span>
+            {% endif %}
+            {% if p.stock <= 0 %}
+              <span class="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Out of stock</span>
+            {% elif p.stock <= p.reorder_level %}
+              <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Low: {{ p.stock|floatformat:"-2" }}</span>
+            {% else %}
+              <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Stock: {{ p.stock|floatformat:"-2" }}</span>
+            {% endif %}
+          </div>
         </div>
 
-        <div class="my-3 flex h-28 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
+        <a href="{% url 'product_detail' p.pk %}" class="my-3 flex h-28 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
           {% if p.image %}
             <img src="{{ p.image.url }}" alt="{{ p.name }}" class="h-full w-full object-cover">
           {% else %}
             <span class="text-sm font-bold text-slate-400">{{ p.name|slice:":2"|upper }}</span>
           {% endif %}
-        </div>
+        </a>
 
-        <p class="truncate font-semibold text-slate-900">{{ p.name }}</p>
+        <a href="{% url 'product_detail' p.pk %}" class="truncate font-semibold text-slate-900 hover:text-brand-600">{{ p.name }}</a>
         <p class="truncate text-xs text-slate-500">
           {{ p.sku }}{% if p.category %} · {{ p.category.name }}{% endif %}{% if p.brand %} · {{ p.brand }}{% endif %}
         </p>
@@ -32,6 +37,7 @@
         <div class="mt-2 flex items-baseline gap-2">
           <span class="text-base font-bold text-slate-900">₹{{ p.sell_price }}</span>
           {% if p.mrp %}<span class="text-xs text-slate-400 line-through">₹{{ p.mrp }}</span>{% endif %}
+          <span class="ml-auto text-[11px] text-slate-400">GST {{ p.gst_rate|floatformat:"-2" }}%</span>
         </div>
 
         <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-brand-600">
@@ -51,94 +57,159 @@
         </div>
       </div>
     {% empty %}
-      <div class="col-span-full rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center text-sm text-slate-500">
-        No products found. Add one to get started.
+      <div class="col-span-full rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center text-sm text-slate-500">
+        No products match the current filters.
       </div>
     {% endfor %}
   </div>
 {% else %}
-  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
     <div class="overflow-x-auto">
       <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
         <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
           <tr>
             {% if can_manage %}
-              <th class="w-10 px-4 py-3.5">
+              <th class="w-10 px-3 py-3">
                 <input type="checkbox" @change="toggleAll($event.target.checked)"
                        class="h-4 w-4 rounded border-slate-300 text-brand-600">
               </th>
             {% endif %}
-            <th class="px-5 py-3.5">Product</th>
-            <th class="px-5 py-3.5">Barcode</th>
-            <th class="px-5 py-3.5">Price</th>
-            <th class="px-5 py-3.5">Stock</th>
-            <th class="px-5 py-3.5 text-right">Actions</th>
+            <th x-show="cols.image" class="w-14 px-3 py-3">Img</th>
+            <th class="px-4 py-3">Product</th>
+            <th x-show="cols.sku" class="px-3 py-3">SKU</th>
+            <th x-show="cols.barcode" class="px-3 py-3">Barcode</th>
+            <th x-show="cols.category" class="px-3 py-3">Category</th>
+            <th x-show="cols.brand" class="px-3 py-3">Brand</th>
+            <th x-show="cols.cost" class="px-3 py-3 text-right">Purchase</th>
+            <th x-show="cols.price" class="px-3 py-3 text-right">Selling</th>
+            <th x-show="cols.mrp" class="px-3 py-3 text-right">MRP</th>
+            <th x-show="cols.stock" class="px-3 py-3">Stock</th>
+            <th x-show="cols.gst" class="px-3 py-3">GST</th>
+            <th x-show="cols.status" class="px-3 py-3">Status</th>
+            <th class="px-4 py-3 text-right">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
           {% for p in products %}
-          <tr class="hover:bg-slate-50/70">
+          <tr class="hover:bg-slate-50/70 {% if p.is_deleted %}bg-rose-50/20{% endif %}">
             {% if can_manage %}
-              <td class="px-4 py-3.5">
+              <td class="px-3 py-3">
                 <input type="checkbox" name="product_ids" value="{{ p.pk }}" x-model="selectedIds"
                        class="h-4 w-4 rounded border-slate-300 text-brand-600">
               </td>
             {% endif %}
-            <td class="px-5 py-3.5">
-              <p class="font-semibold text-slate-900">{{ p.name }}</p>
-              <p class="text-xs text-slate-500">{{ p.sku }} · {{ p.category|default:"No category" }}{% if p.brand %} · {{ p.brand }}{% endif %}</p>
+            <td x-show="cols.image" class="px-3 py-2.5">
+              <a href="{% url 'product_detail' p.pk %}" class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                {% if p.image %}
+                  <img src="{{ p.image.url }}" alt="{{ p.name }}" class="h-full w-full object-cover">
+                {% else %}
+                  <span class="text-[11px] font-bold text-slate-400">{{ p.name|slice:":2"|upper }}</span>
+                {% endif %}
+              </a>
             </td>
-            <td class="px-5 py-3.5 font-mono text-xs text-slate-700">
+            <td class="px-4 py-3">
+              <a href="{% url 'product_detail' p.pk %}" class="font-semibold text-slate-900 hover:text-brand-600">{{ p.name }}</a>
+              <p class="text-[11px] text-slate-400">
+                {{ p.get_product_type_display }}{% if p.supplier %} · {{ p.supplier.name }}{% endif %}{% if p.hsn_code %} · HSN {{ p.hsn_code }}{% endif %}
+              </p>
+            </td>
+            <td x-show="cols.sku" class="px-3 py-3 font-mono text-xs text-slate-700">{{ p.sku }}</td>
+            <td x-show="cols.barcode" class="px-3 py-3 font-mono text-xs text-slate-700">
               {% if p.barcode %}
                 <a href="{% url 'barcode_labels' %}?product={{ p.pk }}" class="hover:text-brand-600 hover:underline">{{ p.barcode }}</a>
-              {% elif request.user.role != "cashier" %}
+              {% elif can_manage and not p.is_deleted %}
                 <button type="submit"
                         formaction="{% url 'product_barcode' p.pk %}?next=products"
                         formmethod="post"
-                        class="rounded-lg border border-slate-200 px-2.5 py-1 font-sans text-xs font-medium text-brand-600 hover:bg-slate-100">
+                        class="rounded-lg border border-slate-200 px-2 py-0.5 font-sans text-[11px] font-medium text-brand-600 hover:bg-slate-100">
                   Generate
                 </button>
               {% else %}
                 <span class="text-slate-400">—</span>
               {% endif %}
             </td>
-            <td class="px-5 py-3.5 font-semibold text-slate-900">
-              ₹{{ p.sell_price }}
-              {% if p.mrp %}<span class="ml-1 text-xs font-normal text-slate-400 line-through">₹{{ p.mrp }}</span>{% endif %}
-            </td>
-            <td class="px-5 py-3.5">
-              <div class="flex items-center gap-2">
-                <span class="font-medium text-slate-700">{{ p.stock|floatformat:"-2" }}</span>
+            <td x-show="cols.category" class="px-3 py-3 text-xs text-slate-600">{{ p.category.name|default:"—" }}</td>
+            <td x-show="cols.brand" class="px-3 py-3 text-xs text-slate-600">{{ p.brand|default:"—" }}</td>
+            <td x-show="cols.cost" class="px-3 py-3 text-right text-xs text-slate-600">₹{{ p.cost_price }}</td>
+            <td x-show="cols.price" class="px-3 py-3 text-right font-semibold text-slate-900">₹{{ p.sell_price }}</td>
+            <td x-show="cols.mrp" class="px-3 py-3 text-right text-xs text-slate-500">{% if p.mrp %}₹{{ p.mrp }}{% else %}—{% endif %}</td>
+            <td x-show="cols.stock" class="px-3 py-3">
+              <div class="flex items-center gap-1.5">
+                <span class="font-semibold text-slate-800">{{ p.stock|floatformat:"-2" }}</span>
                 {% if p.stock <= 0 %}
-                  <span class="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Out of stock</span>
+                  <span class="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700">Out</span>
                 {% elif p.stock <= p.reorder_level %}
-                  <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Low stock</span>
+                  <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Low</span>
                 {% else %}
-                  <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">In stock</span>
+                  <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">OK</span>
                 {% endif %}
               </div>
             </td>
-            <td class="px-5 py-3.5 text-right">
-              <div class="inline-flex items-center gap-3 text-xs font-semibold text-brand-600">
-                {% if p.barcode %}
-                  <a href="{% url 'barcode_labels' %}?product={{ p.pk }}" class="hover:underline">Barcode</a>
-                {% endif %}
-                {% if request.user.role != "cashier" %}
-                  <a href="{% url 'product_edit' p.pk %}" class="hover:underline">Edit</a>
-                  <a href="{% url 'stock_adjust' p.pk %}" class="hover:underline">Adjust stock</a>
+            <td x-show="cols.gst" class="px-3 py-3 text-xs text-slate-600">{{ p.gst_rate|floatformat:"-2" }}%</td>
+            <td x-show="cols.status" class="px-3 py-3">
+              {% if p.is_deleted %}
+                <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-700">Deleted</span>
+              {% elif p.is_active %}
+                <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Active</span>
+              {% else %}
+                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">Inactive</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-right">
+              <div class="inline-flex items-center gap-2 text-xs font-semibold">
+                <a href="{% url 'product_detail' p.pk %}" class="text-slate-600 hover:text-slate-900">View</a>
+                {% if can_manage %}
+                  {% if p.is_deleted %}
+                    {% if user_perms.product_delete %}
+                      <button type="submit" formaction="{% url 'product_restore' p.pk %}" formmethod="post"
+                              class="text-emerald-600 hover:underline">Restore</button>
+                    {% endif %}
+                  {% else %}
+                    <a href="{% url 'product_edit' p.pk %}" class="text-brand-600 hover:underline">Edit</a>
+                    <a href="{% url 'stock_adjust' p.pk %}" class="text-slate-600 hover:text-slate-900">Stock</a>
+                    <button type="submit" formaction="{% url 'product_duplicate' p.pk %}" formmethod="post"
+                            class="text-slate-600 hover:text-slate-900">Dup</button>
+                    <button type="button" @click="toggleActive({{ p.pk }}, $event)"
+                            class="text-amber-600 hover:underline">
+                      {% if p.is_active %}Disable{% else %}Enable{% endif %}
+                    </button>
+                  {% endif %}
                 {% endif %}
               </div>
             </td>
           </tr>
           {% empty %}
           <tr>
-            <td colspan="6" class="px-5 py-8 text-center text-sm text-slate-500">
-              No products found. Add one to get started.
+            <td colspan="14" class="px-5 py-10 text-center text-sm text-slate-500">
+              No products found matching your criteria.
             </td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+  </div>
+{% endif %}
+
+{% if page_obj.paginator.num_pages > 1 or filtered_count %}
+  <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+    <div>
+      Showing <strong class="text-slate-900">{{ page_obj.start_index|default:0 }}–{{ page_obj.end_index|default:0 }}</strong>
+      of <strong class="text-slate-900">{{ filtered_count }}</strong> matching products
+      (Total catalog: {{ total_products_count }})
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+      <div class="flex items-center gap-1.5">
+        {% if page_obj.has_previous %}
+          <a href="?page={{ page_obj.previous_page_number }}&per_page={{ per_page }}&tab={{ tab }}&view={{ view_mode }}&q={{ q|urlencode }}&category={{ filters.category|urlencode }}&brand={{ filters.brand|urlencode }}&supplier={{ filters.supplier|urlencode }}&ptype={{ filters.ptype|urlencode }}&gst={{ filters.gst|urlencode }}&sort={{ filters.sort|urlencode }}"
+             class="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold hover:bg-slate-50">Prev</a>
+        {% endif %}
+        <span class="px-2 font-semibold text-slate-800">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          <a href="?page={{ page_obj.next_page_number }}&per_page={{ per_page }}&tab={{ tab }}&view={{ view_mode }}&q={{ q|urlencode }}&category={{ filters.category|urlencode }}&brand={{ filters.brand|urlencode }}&supplier={{ filters.supplier|urlencode }}&ptype={{ filters.ptype|urlencode }}&gst={{ filters.gst|urlencode }}&sort={{ filters.sort|urlencode }}"
+             class="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold hover:bg-slate-50">Next</a>
+        {% endif %}
+      </div>
+    {% endif %}
   </div>
 {% endif %}

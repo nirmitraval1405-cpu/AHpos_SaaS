@@ -25,7 +25,20 @@ SECRET_KEY = 'django-insecure-%6fo*gs1hxop4rv8&qrc(q+dl-idj#f)sa942+r=)049@vp!_b
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "[::1]",
+    "ecosphere-washtub-emptiness.ngrok-free.dev",
+    ".ngrok-free.dev",
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    "https://ecosphere-washtub-emptiness.ngrok-free.dev",
+    "http://ecosphere-washtub-emptiness.ngrok-free.dev",
+    "https://*.ngrok-free.dev",
+    "http://*.ngrok-free.dev",
+]
 
 
 # Application definition
@@ -136,7 +149,7 @@ MAILERS = {
     },
 }
 
-INSTALLED_APPS += ["apps.core", "apps.tenants", "apps.accounts","apps.catalog","apps.parties","apps.purchases","apps.sales","apps.reports","apps.settings_app","apps.cash","apps.platform_admin"]
+INSTALLED_APPS += ["apps.core", "apps.tenants", "apps.accounts","apps.catalog","apps.parties","apps.purchases","apps.sales","apps.reports","apps.settings_app","apps.cash","apps.platform_admin","apps.gst"]
 AUTH_USER_MODEL = "accounts.User"
 MIDDLEWARE.append("apps.core.middleware.TenantMiddleware")
 TEMPLATES[0]["DIRS"] = [BASE_DIR / "templates"]

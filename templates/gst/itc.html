@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Input Tax Credit (ITC) · AH POS{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Input Tax Credit (ITC) Classification</h1>
+    <p class="text-sm text-slate-500">Recorded purchase GST is strictly separated from legally Eligible ITC until verified against supplier GSTIN &amp; GSTR-2B.</p>
+  </div>
+  {% include "gst/_nav.html" %}
+
+  <div class="grid gap-4 sm:grid-cols-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-4"><p class="text-xs text-slate-500">Recorded Input Tax</p><p class="mt-1 text-xl font-bold">₹{{ dash.purchases.recorded_input_tax|floatformat:2 }}</p></div>
+    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4"><p class="text-xs text-emerald-800">Eligible ITC</p><p class="mt-1 text-xl font-bold text-emerald-700">₹{{ dash.purchases.eligible_itc|floatformat:2 }}</p></div>
+    <div class="rounded-2xl border border-amber-200 bg-amber-50/50 p-4"><p class="text-xs text-amber-800">Unverified ITC</p><p class="mt-1 text-xl font-bold text-amber-700">₹{{ dash.purchases.unverified_itc|floatformat:2 }}</p></div>
+    <div class="rounded-2xl border border-rose-200 bg-rose-50/50 p-4"><p class="text-xs text-rose-800">Ineligible ITC</p><p class="mt-1 text-xl font-bold text-rose-700">₹{{ dash.purchases.ineligible_itc|floatformat:2 }}</p></div>
+  </div>
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">Classify Purchase Bills</h2></div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 font-semibold uppercase text-slate-500">
+          <tr><th class="px-4 py-3">Bill #</th><th class="px-4 py-3">Supplier / GSTIN</th><th class="px-4 py-3 text-right">Total GST</th><th class="px-4 py-3">Current ITC</th><th class="px-4 py-3">Reclassify</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for p in purchases %}
+            <tr>
+              <td class="px-4 py-3 font-mono font-bold"><a href="{% url 'purchase_detail' p.pk %}" class="text-brand-600 hover:underline">{{ p.bill_no }}</a></td>
+              <td class="px-4 py-3">{{ p.supplier.name }} <span class="font-mono text-slate-400">{{ p.supplier_gstin|default:p.supplier.tax_number|default:"No GSTIN" }}</span></td>
+              <td class="px-4 py-3 text-right font-bold">₹{{ p.tax_amount }}</td>
+              <td class="px-4 py-3 font-semibold">{{ p.get_itc_status_display }}</td>
+              <td class="px-4 py-3">
+                <form method="post" action="{% url 'gst:itc_classify' p.pk %}" class="flex flex-wrap items-center gap-1.5">
+                  {% csrf_token %}
+                  <select name="itc_status" class="rounded-lg border border-slate-200 px-2 py-1">
+                    {% for val, lbl in itc_choices %}<option value="{{ val }}" {% if p.itc_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                  </select>
+                  <input type="text" name="reason" placeholder="Audit note..." class="w-36 rounded-lg border border-slate-200 px-2 py-1">
+                  <button type="submit" class="rounded-lg bg-slate-900 px-3 py-1 font-semibold text-white">Save</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No purchase bills found in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="border-b border-slate-100 px-5 py-3.5"><h2 class="text-sm font-bold text-slate-900">ITC Audit &amp; Adjustment Log</h2></div>
+    <div class="divide-y divide-slate-100 text-xs">
+      {% for adj in adjustments %}
+        <div class="flex flex-wrap items-center justify-between px-5 py-3">
+          <div>
+            <span class="font-mono font-bold">{{ adj.purchase.bill_no }}</span>
+            <span class="text-slate-600">: {{ adj.previous_status }} → <strong>{{ adj.new_status }}</strong></span>
+            <p class="text-slate-500">{{ adj.reason }}</p>
+          </div>
+          <span class="text-slate-400">{{ adj.created_at|date:"d M Y H:i" }} · {{ adj.adjusted_by.username|default:"system" }}</span>
+        </div>
+      {% empty %}
+        <p class="px-5 py-4 text-center text-slate-500">No ITC reclassifications recorded yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

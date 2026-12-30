@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,6 +18,8 @@ from django.views.decorators.http import require_POST
 from apps.catalog.barcode import code128b_svg
 from apps.catalog.models import Product
 from apps.catalog.views import require_shop
+from apps.gst.exports import build_gst_invoice_pdf
+from apps.gst.services import amount_in_words_inr
 from apps.parties.models import Customer
 from apps.settings_app.models import StoreSettings
 from apps.tenants.models import Store
@@ -102,6 +104,7 @@ def _serialize_sale(sale, received, change):
                 "barcode": item.product.barcode,
                 "qty": f"{item.qty.normalize():f}".rstrip("0").rstrip(".") or "0",
                 "unit_price": f"{item.price:.2f}",
+                "discount": f"{item.discount_amount:.2f}",
                 "gst_rate": f"{item.gst_rate:.2f}",
                 "line_total": f"{item.line_total:.2f}",
             }
@@ -109,8 +112,21 @@ def _serialize_sale(sale, received, change):
         ],
         "subtotal": f"{sale.subtotal:.2f}",
         "discount": f"{sale.discount:.2f}",
+        "taxable_amount": f"{sale.taxable_amount:.2f}",
+        "cgst": f"{sale.cgst_amount:.2f}",
+        "sgst": f"{sale.sgst_amount:.2f}",
+        "igst": f"{sale.igst_amount:.2f}",
+        "utgst": f"{sale.utgst_amount:.2f}",
+        "cess": f"{sale.cess_amount:.2f}",
         "tax": f"{sale.tax:.2f}",
         "total": f"{sale.total:.2f}",
+        "place_of_supply": sale.place_of_supply,
+        "supply_type": sale.supply_type,
+        "invoice_type": sale.invoice_type,
+        "supplier_gstin": sale.supplier_gstin_snapshot,
+        "customer_gstin": sale.customer_gstin_snapshot,
+        "amount_in_words": amount_in_words_inr(sale.total),
+        "pdf_url": reverse("sale_invoice_pdf", args=[sale.pk]),
         "paid_amount": f"{sale.paid_amount:.2f}",
         "due_amount": f"{sale.due_amount:.2f}",
         "loyalty_discount": f"{sale.loyalty_discount:.2f}",
@@ -224,12 +240,29 @@ def sale_detail(request, pk):
             "barcode_svg": code128b_svg(sale.invoice_no, height=44, bar_width=1) if cfg.rcpt_show_barcode else "",
             "change_display": f"{change_val:.2f}",
             "paid_total": f"{paid_total:.2f}",
+            "amount_in_words": amount_in_words_inr(sale.total),
             "stock_warnings": stock_warnings,
             "whatsapp_url": whatsapp_url,
             "emailed": request.GET.get("emailed") == "1",
             "email_error": request.GET.get("email_error", ""),
         },
     )
+
+
+@login_required
+def sale_invoice_pdf(request, pk):
+    require_shop(request, module="sales")
+    sale = get_object_or_404(
+        Sale.objects.select_related("customer", "shop", "store", "user").prefetch_related("items__product"),
+        pk=pk,
+        shop=request.shop,
+    )
+    store = sale.store or Store.for_shop(sale.shop)
+    cfg = StoreSettings.for_store(store)
+    pdf_bytes = build_gst_invoice_pdf(sale, store, cfg)
+    resp = HttpResponse(pdf_bytes, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="tax-invoice-{sale.invoice_no}.pdf"'
+    return resp
 
 
 @login_required
@@ -306,6 +339,7 @@ def pos(request):
     ]
     grid_qs = (
         Product.objects.filter(shop=request.shop)
+        .active_only()
         .for_store(store)
         .with_stock(store=store)
         .select_related("category")
@@ -319,6 +353,7 @@ def pos(request):
             "category": p.category.name if p.category else "General",
             "price": float(p.sell_price),
             "mrp": float(p.mrp) if p.mrp is not None else None,
+            "discount_pct": float(p.discount_pct or 0),
             "gst": float(p.gst_rate),
             "stock": float(p.stock),
             "image_url": p.image.url if p.image else "",
@@ -349,7 +384,7 @@ def pos_lookup(request):
     require_shop(request, module="sales")
     q = request.GET.get("q", "").strip()
     store = getattr(request, "active_store", None) or Store.for_shop(request.shop)
-    found = Product.objects.filter(shop=request.shop).for_store(store).with_stock(store=store).select_related("category")
+    found = Product.objects.filter(shop=request.shop).active_only().for_store(store).with_stock(store=store).select_related("category")
     exact = found.filter(Q(barcode=q) | Q(sku__iexact=q)) if q else found.none()
     if exact.exists():
         found = exact
@@ -358,6 +393,7 @@ def pos_lookup(request):
     return JsonResponse({"products": [
         {"id": p.pk, "name": p.name, "sku": p.sku, "price": float(p.sell_price),
          "mrp": float(p.mrp) if p.mrp is not None else None,
+         "discount_pct": float(p.discount_pct or 0),
          "gst": float(p.gst_rate), "stock": float(p.stock),
          "image_url": p.image.url if p.image else "",
          "category": p.category.name if p.category else "General"}

@@ -218,6 +218,16 @@ class SubscriptionPlan(models.Model):
                     "barcode_templates": False,
                     "cash_audit": False,
                     "cash_reopen": False,
+                    "advanced_filters": False,
+                    "product_bulk_ops": False,
+                    "advanced_import_export": False,
+                    "product_pdf_export": False,
+                    "product_activity": False,
+                    "product_duplicate_finder": False,
+                    "product_merge": False,
+                    "product_maintenance": False,
+                    "inventory_valuation": False,
+                    "product_purge": False,
                 },
                 "features": ["1 store location", "Up to 3 staff users", "Up to 250 products", "POS & GST billing"],
                 "sort_order": 1,
@@ -240,6 +250,16 @@ class SubscriptionPlan(models.Model):
                     "barcode_templates": False,
                     "cash_audit": False,
                     "cash_reopen": False,
+                    "advanced_filters": True,
+                    "product_bulk_ops": True,
+                    "advanced_import_export": True,
+                    "product_pdf_export": True,
+                    "product_activity": True,
+                    "product_duplicate_finder": True,
+                    "product_merge": False,
+                    "product_maintenance": False,
+                    "inventory_valuation": False,
+                    "product_purge": False,
                 },
                 "features": ["Up to 3 stores", "Up to 15 staff users", "Advanced inventory controls", "All 31 analytics reports", "CSV & JSON backups"],
                 "sort_order": 2,
@@ -262,6 +282,16 @@ class SubscriptionPlan(models.Model):
                     "barcode_templates": True,
                     "cash_audit": True,
                     "cash_reopen": True,
+                    "advanced_filters": True,
+                    "product_bulk_ops": True,
+                    "advanced_import_export": True,
+                    "product_pdf_export": True,
+                    "product_activity": True,
+                    "product_duplicate_finder": True,
+                    "product_merge": True,
+                    "product_maintenance": True,
+                    "inventory_valuation": True,
+                    "product_purge": True,
                 },
                 "features": ["Up to 25 stores", "Up to 100 staff users", "Advanced store customization", "WooCommerce & Webhooks", "2FA & Audit logs"],
                 "sort_order": 3,
@@ -405,6 +435,19 @@ class StoreSettings(models.Model):
     utgst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("9.00"))
     hsn_required = models.BooleanField(default=False)
     product_level_tax = models.BooleanField(default=True)
+    legal_name = models.CharField(max_length=150, blank=True)
+    trade_name = models.CharField(max_length=150, blank=True)
+    pan_number = models.CharField(max_length=10, blank=True)
+    state_code = models.CharField(max_length=2, blank=True)
+    gst_registration_date = models.DateField(null=True, blank=True)
+    default_place_of_supply = models.CharField(max_length=2, blank=True)
+    default_gst_invoice_format = models.CharField(
+        max_length=15,
+        default="a4",
+        choices=[("a4", "A4 Tax Invoice"), ("80mm", "80mm Thermal GST"), ("58mm", "58mm Thermal GST")],
+    )
+    enable_reverse_charge = models.BooleanField(default=False)
+    composition_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("1.00"))
 
     # C. Invoice Settings
     invoice_prefix = models.CharField(max_length=12, default="INV")

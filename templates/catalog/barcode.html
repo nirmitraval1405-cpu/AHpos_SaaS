@@ -35,10 +35,10 @@
 {% if product.barcode %}
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 print:gap-3">
     {% for _ in copy_range %}
-      <div class="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-4 text-center print:rounded-none print:border-slate-300">
-        <p class="text-xs font-medium uppercase tracking-wide text-slate-400">{{ request.shop.name }}</p>
-        <p class="mt-0.5 text-sm font-semibold text-slate-900">{{ product.name }}</p>
-        <div class="my-2 max-w-full overflow-hidden">{{ svg|safe }}</div>
+      <div class="flex break-inside-avoid flex-col items-center rounded-2xl border border-slate-200 bg-white p-4 text-center print:rounded-none print:border-slate-300 print:p-2">
+        <p class="text-xs font-medium uppercase tracking-wide text-slate-500">{{ store_settings.display_name|default:active_store.name|default:request.shop.name }}</p>
+        <p class="mt-0.5 line-clamp-2 text-sm font-semibold text-slate-900">{{ product.name }}</p>
+        <div class="my-2 w-full overflow-hidden [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full">{{ svg|safe }}</div>
         <p class="text-sm font-bold text-slate-900">₹{{ product.sell_price }}</p>
       </div>
     {% endfor %}

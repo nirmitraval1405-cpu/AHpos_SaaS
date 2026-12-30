@@ -183,17 +183,25 @@
                 </td>
                 <td class="px-3 py-3 text-center">
                   <div class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1 py-0.5">
-                    <button type="button" @click.stop="i.qty > 1 ? i.qty-- : (items.splice(n, 1), sel = 0)"
+                    <button type="button" @click.stop="setItemQty(n, i.qty - 1)"
                             class="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100">−</button>
                     <span class="min-w-[2rem] text-center font-semibold" x-text="i.qty"></span>
-                    <button type="button" @click.stop="i.qty++"
+                    <button type="button" @click.stop="setItemQty(n, i.qty + 1)"
                             class="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100">+</button>
                   </div>
                 </td>
                 <td class="px-3 py-3 text-right text-slate-500" x-text="i.mrp != null ? '₹' + Number(i.mrp).toFixed(2) : '—'"></td>
                 <td class="px-3 py-3 text-right font-medium text-slate-700" x-text="'₹' + Number(i.price).toFixed(2)"></td>
-                <td class="px-3 py-3 text-right text-slate-500"
-                    x-text="i.base > i.price ? '₹' + ((i.base - i.price) * i.qty).toFixed(2) : '₹0.00'"></td>
+                <td class="px-3 py-3 text-right">
+                  <button type="button" @click.stop="sel = n; askDiscount('item')"
+                          class="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-0.5 text-xs font-semibold transition hover:bg-brand-50"
+                          :class="lineDisc(i) > 0 ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500'">
+                    <span x-text="lineDisc(i) > 0 ? '-₹' + lineDisc(i).toFixed(2) : '₹0.00'"></span>
+                    <span x-show="lineDisc(i) > 0 && lineDiscPct(i)"
+                          class="rounded bg-emerald-100 px-1 py-px text-[10px] font-bold text-emerald-800"
+                          x-text="lineDiscPct(i) + '%'"></span>
+                  </button>
+                </td>
                 <td class="px-4 py-3 text-right font-bold text-slate-900" x-text="'₹' + rs(line(i))"></td>
                 <td class="px-2 py-3 text-center">
                   <button type="button" @click.stop="items.splice(n, 1); sel = 0"
@@ -254,7 +262,7 @@
           <div>
             <p class="text-[11px] text-slate-500">GST ({% if store_cfg.tax_calc_mode == 'exclusive' %}excl.{% else %}incl.{% endif %}) · Disc</p>
             <p class="text-xs font-bold text-slate-700"
-               x-text="'₹' + rs(gst()) + (Number(discount) ? ' · -₹' + rs(paise(discount)) : '')"></p>
+               x-text="'₹' + rs(gst()) + (totalDiscountPaise() ? ' · -₹' + rs(totalDiscountPaise()) + (totalDiscPct() ? ' (' + totalDiscPct() + '%)' : '') : '')"></p>
           </div>
           <div class="rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-1.5">
             <p class="text-[11px] font-medium text-brand-700">Total</p>
@@ -826,19 +834,34 @@
         </div>
       </template>
 
-      <!-- Discount Modal -->
+      <!-- Discount Modal (Product-level OR Bill-level) -->
       <template x-if="modal.kind === 'discount'">
         <div class="p-5 space-y-4">
           <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
             <div>
-              <h3 class="text-base font-bold text-slate-900">Bill Discount</h3>
-              <p class="text-xs text-slate-500" x-text="'Subtotal: ₹' + rs(subtotal())"></p>
+              <h3 class="text-base font-bold text-slate-900"
+                  x-text="modal.scope === 'item' ? 'Product Discount' : 'Bill Discount'"></h3>
+              <p class="text-xs text-slate-500"
+                 x-text="modal.scope === 'item' && activeItem() ? (activeItem().name + ' · Amount: ₹' + rs(lineGross(activeItem()))) : ('Bill Subtotal: ₹' + rs(subtotal()))"></p>
             </div>
             <button type="button" @click="closeModal()" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">✕</button>
           </div>
+          <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+            <button type="button" @click="if (activeItem()) { modal.scope = 'item'; modal.value = Number(activeItem().disc || 0); }"
+                    :disabled="!activeItem()"
+                    :class="modal.scope === 'item' ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-600'"
+                    class="rounded-lg py-1.5 transition disabled:opacity-40">
+              Selected Product
+            </button>
+            <button type="button" @click="modal.scope = 'bill'; modal.value = Number(discount || 0)"
+                    :class="modal.scope === 'bill' ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-600'"
+                    class="rounded-lg py-1.5 transition">
+              Whole Bill
+            </button>
+          </div>
           <div class="flex flex-wrap gap-1.5">
             <template x-for="pct in [5, 10, 15, 20]" :key="pct">
-              <button type="button" @click="modal.value = Number(((subtotal() * pct / 100) / 100).toFixed(2))"
+              <button type="button" @click="modal.value = Number((((modal.scope === 'item' && activeItem() ? lineGross(activeItem()) : subtotal()) * pct / 100) / 100).toFixed(2))"
                       class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
                       x-text="pct + '% Off'"></button>
             </template>
@@ -846,7 +869,12 @@
                     class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Clear</button>
           </div>
           <div>
-            <label class="mb-1 block text-xs font-semibold text-slate-600">Discount Amount (₹)</label>
+            <div class="mb-1 flex items-center justify-between">
+              <label class="block text-xs font-semibold text-slate-600">Discount Amount (₹)</label>
+              <span x-show="modalDiscPct()"
+                    class="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800"
+                    x-text="modalDiscPct() + '% Off'"></span>
+            </div>
             <input x-ref="modalInput" type="number" min="0" step="0.01" x-model.number="modal.value"
                    @keydown.enter.prevent="submitModal()"
                    class="pos-input text-lg font-bold">
@@ -1095,7 +1123,7 @@
     <div class="flex justify-between font-bold" data-r="due-row"><span>Credit / Due Added</span><span data-r="due"></span></div>
     <div class="flex justify-between font-bold" data-r="change-row"><span>Change</span><span data-r="change"></span></div>
   </div>
-  <div data-r="barcode" class="mt-3 flex justify-center"></div>
+  <div data-r="barcode" class="mt-3 flex w-full justify-center overflow-hidden [&>svg]:h-auto [&>svg]:max-w-full"></div>
   <p class="mt-2 text-center" data-r="footer"></p>
   <p class="mt-2 text-center font-semibold" data-r="thankyou"></p>
 </div>
@@ -1149,13 +1177,58 @@ function pos() {
     },
     add(p) {
       let n = this.items.findIndex(i => i.id === p.id);
-      if (n < 0) n = this.items.push({...p, base: p.price, qty: 1}) - 1;
-      else this.items[n].qty++;
+      if (n < 0) {
+        const dpct = Number(p.discount_pct || 0);
+        const autoDisc = dpct > 0 ? Number((Number(p.price) * dpct / 100).toFixed(2)) : 0;
+        n = this.items.push({...p, base: p.price, qty: 1, disc: autoDisc}) - 1;
+      } else {
+        this.items[n].qty++;
+        this.syncAutoDisc(this.items[n]);
+      }
       this.sel = n; this.q = ""; this.results = [];
+    },
+    syncAutoDisc(i) {
+      const dpct = Number(i.discount_pct || 0);
+      if (dpct > 0 && !i.customDisc) {
+        i.disc = Number((Number(i.price) * Number(i.qty) * dpct / 100).toFixed(2));
+      }
+    },
+    setItemQty(n, nextQty) {
+      if (nextQty <= 0) {
+        this.items.splice(n, 1);
+        this.sel = 0;
+        return;
+      }
+      this.items[n].qty = nextQty;
+      this.syncAutoDisc(this.items[n]);
     },
     paise(v) { return Math.round((Number(v) || 0) * 100); },
     rs(v) { return (v / 100).toFixed(2); },
-    line(i) { return Math.round(this.paise(i.price) * this.paise(i.qty) / 100); },
+    formatPct(disc, gross) {
+      if (!disc || disc <= 0 || !gross || gross <= 0) return "";
+      const pct = Math.round(((disc / gross) * 100) * 10) / 10;
+      if (pct <= 0) return "";
+      return Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
+    },
+    lineGross(i) { return Math.round(this.paise(i.price) * this.paise(i.qty) / 100); },
+    lineDisc(i) { return (i.base > i.price ? (i.base - i.price) * i.qty : 0) + Number(i.disc || 0); },
+    lineDiscPct(i) {
+      const unitBase = Math.max(Number(i.base || i.price), Number(i.price));
+      return this.formatPct(this.lineDisc(i), unitBase * Number(i.qty || 0));
+    },
+    line(i) { return Math.max(0, this.lineGross(i) - this.paise(i.disc || 0)); },
+    totalDiscountPaise() {
+      const itemDiscs = this.items.reduce((s, i) => s + this.paise(i.disc || 0), 0);
+      return itemDiscs + this.paise(this.discount);
+    },
+    totalDiscPct() {
+      const grossPaise = this.items.reduce((s, i) => s + this.lineGross(i), 0);
+      return this.formatPct(this.totalDiscountPaise(), grossPaise);
+    },
+    modalDiscPct() {
+      const basePaise = this.modal.scope === "item" && this.activeItem() ? this.lineGross(this.activeItem()) : this.subtotal();
+      return this.formatPct(this.paise(this.modal.value), basePaise);
+    },
     subtotal() { return this.items.reduce((s, i) => s + this.line(i), 0); },
     gst() {
       const gstOn = {{ store_cfg.gst_enabled|yesno:"true,false" }};
@@ -1222,7 +1295,10 @@ function pos() {
       if (k === "qty") {
         const i = this.activeItem();
         const v = Number(this.modal.value);
-        if (i && v > 0) i.qty = v;
+        if (i && v > 0) {
+          i.qty = v;
+          this.syncAutoDisc(i);
+        }
         this.closeModal();
       } else if (k === "price") {
         const i = this.activeItem();
@@ -1231,7 +1307,16 @@ function pos() {
         this.closeModal();
       } else if (k === "discount") {
         const v = Number(this.modal.value);
-        if (!Number.isNaN(v) && v >= 0) this.discount = v;
+        if (!Number.isNaN(v) && v >= 0) {
+          if (this.modal.scope === "item" && this.activeItem()) {
+            const it = this.activeItem();
+            const maxRs = Number(this.rs(this.lineGross(it)));
+            it.disc = Math.min(maxRs, Number(v.toFixed(2)));
+            it.customDisc = true;
+          } else {
+            this.discount = v;
+          }
+        }
         this.closeModal();
       } else if (k === "void") {
         this.newSale();
@@ -1255,9 +1340,11 @@ function pos() {
       if (!i) return this.notify("Add or select an item first.", false);
       this.openActionModal("price", { value: i.price });
     },
-    askDiscount() {
+    askDiscount(scope = null) {
       if (!this.items.length) return this.notify("Add items to apply a discount.", false);
-      this.openActionModal("discount", { value: this.discount });
+      const targetScope = scope || (this.activeItem() ? "item" : "bill");
+      const initVal = targetScope === "item" && this.activeItem() ? Number(this.activeItem().disc || 0) : Number(this.discount || 0);
+      this.openActionModal("discount", { scope: targetScope, value: initVal });
     },
     newSale(force = false) {
       if (!force && this.items.length && !this.paying && !this.receiptModal) {
@@ -1388,7 +1475,12 @@ function pos() {
             discount: this.discount,
             redeem_points: this.effectiveRedeemPoints(),
             payments,
-            items: this.items.map(i => ({product: i.id, qty: i.qty, price: i.price !== i.base ? i.price : null}))
+            items: this.items.map(i => ({
+              product: i.id,
+              qty: i.qty,
+              price: i.price !== i.base ? i.price : null,
+              line_discount: Number(i.disc || 0),
+            }))
           })
         });
         let data = {};

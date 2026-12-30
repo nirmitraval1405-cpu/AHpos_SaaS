@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}GST Reports Center · AH POS{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">GST Reports &amp; Manual Filing Preparation Center</h1>
+    <p class="text-sm text-slate-500">{{ period_label }} ({{ start|date:"d M Y" }} – {{ end|date:"d M Y" }}) · Export CSV, Excel (.xlsx), PDF, or Portal JSON for manual review.</p>
+  </div>
+  {% include "gst/_nav.html" %}
+
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% for slug, title, desc in reports %}
+      <div class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">{{ title }}</h2>
+          <p class="mt-1 text-xs text-slate-500">{{ desc }}</p>
+        </div>
+        <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs">
+          <a href="{% url 'gst:report_detail' slug %}?range={{ preset }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}" class="rounded-lg bg-brand-600 px-3 py-1.5 font-semibold text-white">Open</a>
+          <a href="{% url 'gst:report_detail' slug %}?range={{ preset }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&export=csv" class="rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-700">CSV</a>
+          <a href="{% url 'gst:report_detail' slug %}?range={{ preset }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&export=xlsx" class="rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-700">Excel</a>
+          <a href="{% url 'gst:report_detail' slug %}?range={{ preset }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&export=pdf" class="rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-700">PDF</a>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -63,7 +63,41 @@
           </div>
         {% endif %}
         <div class="flex justify-between text-xs text-slate-500">
-          <span>GST (included)</span>
+          <span>Taxable Value</span>
+          <span>₹{{ sale.taxable_amount|default:sale.subtotal }}</span>
+        </div>
+        {% if sale.cgst_amount > 0 %}
+          <div class="flex justify-between text-xs text-slate-500">
+            <span>CGST</span>
+            <span>₹{{ sale.cgst_amount }}</span>
+          </div>
+        {% endif %}
+        {% if sale.sgst_amount > 0 %}
+          <div class="flex justify-between text-xs text-slate-500">
+            <span>SGST</span>
+            <span>₹{{ sale.sgst_amount }}</span>
+          </div>
+        {% endif %}
+        {% if sale.igst_amount > 0 %}
+          <div class="flex justify-between text-xs text-slate-500">
+            <span>IGST</span>
+            <span>₹{{ sale.igst_amount }}</span>
+          </div>
+        {% endif %}
+        {% if sale.utgst_amount > 0 %}
+          <div class="flex justify-between text-xs text-slate-500">
+            <span>UTGST</span>
+            <span>₹{{ sale.utgst_amount }}</span>
+          </div>
+        {% endif %}
+        {% if sale.cess_amount > 0 %}
+          <div class="flex justify-between text-xs text-slate-500">
+            <span>Cess</span>
+            <span>₹{{ sale.cess_amount }}</span>
+          </div>
+        {% endif %}
+        <div class="flex justify-between text-xs text-slate-500">
+          <span>Total GST{% if sale.is_reverse_charge %} (RCM){% endif %}</span>
           <span>₹{{ sale.tax }}</span>
         </div>
         <div class="flex justify-between border-t border-slate-200 pt-2 text-xl font-bold text-slate-900">
@@ -152,11 +186,11 @@
           <span>WhatsApp bill</span>
         </a>
 
-        <button type="button" @click="triggerPrint('invoice')"
-                class="flex h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-brand-500 hover:bg-brand-50/30 hover:text-brand-600">
+        <a href="{% url 'sale_invoice_pdf' sale.pk %}"
+           class="flex h-24 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-brand-500 hover:bg-brand-50/30 hover:text-brand-600">
           <i data-lucide="file-down" class="h-6 w-6"></i>
-          <span>Save as PDF</span>
-        </button>
+          <span>Download PDF Invoice</span>
+        </a>
 
         <button type="button" @click="showNotes = !showNotes; showEmail = false"
                 class="flex h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-brand-500 hover:bg-brand-50/30 hover:text-brand-600">
@@ -221,6 +255,9 @@
       <div class="mt-auto flex flex-wrap items-center justify-between gap-3 pt-6">
         <div class="flex items-center gap-4 text-sm">
           {% if not sale.is_void and request.user.role != "cashier" %}
+            <a href="{% url 'gst:sales_return_create' sale.pk %}" class="font-semibold text-amber-700 hover:underline">
+              Sales Return / Credit Note
+            </a>
             <button type="button" @click="voidConfirm = true" class="font-semibold text-red-600 hover:underline">
               Void this bill
             </button>
@@ -294,7 +331,7 @@
           {% if store_cfg.rcpt_show_change and change_display != '0.00' %}<div class="flex justify-between font-bold"><span>Change</span><span>₹{{ change_display }}</span></div>{% endif %}
         </div>
         {% if sale.note %}<p class="mt-2 border-t border-dashed border-slate-300 pt-2">Note: {{ sale.note }}</p>{% endif %}
-        {% if barcode_svg %}<div class="mt-3 flex justify-center">{{ barcode_svg|safe }}</div>{% endif %}
+        {% if barcode_svg %}<div class="mt-3 flex w-full justify-center overflow-hidden [&>svg]:h-auto [&>svg]:max-w-full">{{ barcode_svg|safe }}</div>{% endif %}
         {% if store_cfg.receipt_footer %}<p class="mt-2 text-center">{{ store_cfg.receipt_footer }}</p>{% endif %}
         <p class="mt-2 text-center font-semibold">{{ store_cfg.receipt_thank_you|default:"Thank you!" }}</p>
       </div>
@@ -304,16 +341,18 @@
       <div class="mx-auto max-w-2xl text-sm text-slate-900">
         <div class="flex items-start justify-between border-b border-slate-300 pb-4">
           <div>
-            <h1 class="text-xl font-bold">{{ store_cfg.display_name|default:sale_store.name|default:sale.shop.name }}</h1>
+            <h1 class="text-xl font-bold">{{ store_cfg.legal_name|default:store_cfg.display_name|default:sale_store.name|default:sale.shop.name }}</h1>
             {% if sale_store.address or sale.shop.address %}<p class="text-xs text-slate-600">{{ sale_store.address|default:sale.shop.address }}</p>{% endif %}
             {% if sale_store.phone or sale.shop.phone %}<p class="text-xs text-slate-600">Phone: {{ sale_store.phone|default:sale.shop.phone }}</p>{% endif %}
-            {% if store_cfg.inv_show_gstin %}{% if sale_store.gst_no or sale.shop.gst_no %}<p class="text-xs text-slate-600">GSTIN: {{ sale_store.gst_no|default:sale.shop.gst_no }}</p>{% endif %}{% endif %}
+            {% if store_cfg.inv_show_gstin %}{% if sale.supplier_gstin_snapshot or sale_store.gst_no or sale.shop.gst_no %}<p class="text-xs text-slate-600">GSTIN: {{ sale.supplier_gstin_snapshot|default:sale_store.gst_no|default:sale.shop.gst_no }}</p>{% endif %}{% endif %}
             {% if store_cfg.invoice_header %}<p class="mt-0.5 text-xs italic text-slate-500">{{ store_cfg.invoice_header }}</p>{% endif %}
           </div>
           <div class="text-right">
-            <p class="text-xs uppercase tracking-wide text-slate-500">Tax Invoice</p>
+            <p class="text-xs uppercase tracking-wide text-slate-500">{% if store_cfg.gst_enabled and store_cfg.gst_registration_type == "regular" %}Tax Invoice{% else %}Bill of Supply{% endif %}</p>
             <p class="text-lg font-bold">{{ sale.invoice_no }}</p>
             <p class="text-xs text-slate-600">{{ sale.created_at|date:"d M Y, h:i A" }}</p>
+            {% if sale.place_of_supply %}<p class="text-xs text-slate-600">Place of Supply: {{ sale.place_of_supply }}</p>{% endif %}
+            {% if sale.is_reverse_charge %}<p class="text-xs font-bold text-slate-700">Reverse Charge: Yes</p>{% endif %}
           </div>
         </div>
 
@@ -321,7 +360,7 @@
           <div class="mt-4 rounded-lg border border-slate-200 p-3 text-xs">
             <p class="font-bold text-slate-700">Billed to: {{ sale.customer.name }}</p>
             {% if sale.customer.phone %}<p>Phone: {{ sale.customer.phone }}</p>{% endif %}
-            {% if sale.customer.tax_number %}<p>GSTIN: {{ sale.customer.tax_number }}</p>{% endif %}
+            {% if sale.customer_gstin_snapshot or sale.customer.tax_number %}<p>GSTIN: {{ sale.customer_gstin_snapshot|default:sale.customer.tax_number }}</p>{% endif %}
             {% if sale.customer.address %}<p>{{ sale.customer.address }}</p>{% endif %}
           </div>
         {% endif %}
@@ -332,32 +371,46 @@
               <th class="py-2">Item</th>
               <th class="py-2 text-right">Qty</th>
               <th class="py-2 text-right">Rate</th>
+              <th class="py-2 text-right">Taxable</th>
               <th class="py-2 text-right">GST %</th>
+              <th class="py-2 text-right">Tax</th>
               <th class="py-2 text-right">Amount</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-200">
             {% for i in sale.items.all %}
               <tr>
-                <td class="py-2 font-medium">{{ i.product.name }}{% if store_cfg.inv_show_hsn and i.product.hsn_code %} <span class="text-slate-400">(HSN: {{ i.product.hsn_code }})</span>{% endif %}</td>
-                <td class="py-2 text-right">{{ i.qty|floatformat:"-2" }}</td>
+                <td class="py-2 font-medium">{{ i.product.name }}{% if store_cfg.inv_show_hsn %}{% if i.hsn_code or i.product.hsn_code %} <span class="text-slate-400">(HSN: {{ i.hsn_code|default:i.product.hsn_code }})</span>{% endif %}{% endif %}</td>
+                <td class="py-2 text-right">{{ i.qty|floatformat:"-2" }} {{ i.unit|default:"PCS" }}</td>
                 <td class="py-2 text-right">₹{{ i.price }}</td>
+                <td class="py-2 text-right">₹{{ i.taxable_amount|default:i.line_total }}</td>
                 <td class="py-2 text-right">{{ i.gst_rate }}%</td>
+                <td class="py-2 text-right">₹{{ i.tax_amount|default:"0.00" }}</td>
                 <td class="py-2 text-right font-semibold">₹{{ i.line_total }}</td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
 
-        <div class="ml-auto mt-4 w-64 space-y-1 text-xs">
-          <div class="flex justify-between"><span>Subtotal</span><span>₹{{ sale.subtotal }}</span></div>
-          {% if store_cfg.inv_show_discount and sale.discount %}<div class="flex justify-between"><span>Discount</span><span>−₹{{ sale.discount }}</span></div>{% endif %}
-          {% if sale.loyalty_discount %}<div class="flex justify-between"><span>Loyalty Redeemed</span><span>−₹{{ sale.loyalty_discount }}</span></div>{% endif %}
-          {% if store_cfg.inv_show_tax_breakdown %}<div class="flex justify-between"><span>GST</span><span>₹{{ sale.tax }}</span></div>{% endif %}
-          <div class="flex justify-between border-t border-slate-300 pt-1.5 text-base font-bold"><span>Total</span><span>₹{{ sale.total }}</span></div>
-          {% if store_cfg.inv_show_payment %}<div class="flex justify-between"><span>Paid</span><span>₹{{ paid_total }}</span></div>{% endif %}
-          {% if sale.due_amount > 0 %}<div class="flex justify-between font-semibold text-rose-700"><span>Credit / Due</span><span>₹{{ sale.due_amount }}</span></div>{% endif %}
-          {% if change_display != '0.00' %}<div class="flex justify-between font-semibold"><span>Change</span><span>₹{{ change_display }}</span></div>{% endif %}
+        <div class="mt-4 flex flex-wrap items-start justify-between gap-4">
+          <p class="max-w-xs text-xs text-slate-600"><strong>Amount in Words:</strong> {{ amount_in_words }}</p>
+          <div class="ml-auto w-64 space-y-1 text-xs">
+            <div class="flex justify-between"><span>Taxable Value</span><span>₹{{ sale.taxable_amount|default:sale.subtotal }}</span></div>
+            {% if store_cfg.inv_show_discount and sale.discount %}<div class="flex justify-between"><span>Discount</span><span>−₹{{ sale.discount }}</span></div>{% endif %}
+            {% if sale.loyalty_discount %}<div class="flex justify-between"><span>Loyalty Redeemed</span><span>−₹{{ sale.loyalty_discount }}</span></div>{% endif %}
+            {% if store_cfg.inv_show_tax_breakdown %}
+              {% if sale.cgst_amount > 0 %}<div class="flex justify-between"><span>CGST</span><span>₹{{ sale.cgst_amount }}</span></div>{% endif %}
+              {% if sale.sgst_amount > 0 %}<div class="flex justify-between"><span>SGST</span><span>₹{{ sale.sgst_amount }}</span></div>{% endif %}
+              {% if sale.igst_amount > 0 %}<div class="flex justify-between"><span>IGST</span><span>₹{{ sale.igst_amount }}</span></div>{% endif %}
+              {% if sale.utgst_amount > 0 %}<div class="flex justify-between"><span>UTGST</span><span>₹{{ sale.utgst_amount }}</span></div>{% endif %}
+              {% if sale.cess_amount > 0 %}<div class="flex justify-between"><span>Cess</span><span>₹{{ sale.cess_amount }}</span></div>{% endif %}
+              <div class="flex justify-between font-medium"><span>Total GST</span><span>₹{{ sale.tax }}</span></div>
+            {% endif %}
+            <div class="flex justify-between border-t border-slate-300 pt-1.5 text-base font-bold"><span>Total</span><span>₹{{ sale.total }}</span></div>
+            {% if store_cfg.inv_show_payment %}<div class="flex justify-between"><span>Paid</span><span>₹{{ paid_total }}</span></div>{% endif %}
+            {% if sale.due_amount > 0 %}<div class="flex justify-between font-semibold text-rose-700"><span>Credit / Due</span><span>₹{{ sale.due_amount }}</span></div>{% endif %}
+            {% if change_display != '0.00' %}<div class="flex justify-between font-semibold"><span>Change</span><span>₹{{ change_display }}</span></div>{% endif %}
+          </div>
         </div>
 
         {% if sale.note %}<p class="mt-6 text-xs text-slate-600"><strong>Note:</strong> {{ sale.note }}</p>{% endif %}

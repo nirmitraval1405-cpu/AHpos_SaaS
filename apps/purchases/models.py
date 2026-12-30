@@ -11,14 +11,29 @@ class Purchase(TenantModel):
         DRAFT = "draft", "Draft"
         POSTED = "posted", "Posted"
 
+    class ITCStatus(models.TextChoices):
+        UNVERIFIED = "unverified", "Unverified ITC"
+        ELIGIBLE = "eligible", "Eligible ITC"
+        INELIGIBLE = "ineligible", "Ineligible ITC"
+
     store = models.ForeignKey("tenants.Store", null=True, blank=True, on_delete=models.SET_NULL, related_name="purchases")
     supplier = models.ForeignKey("parties.Supplier", on_delete=models.PROTECT)
+    supplier_gstin = models.CharField(max_length=15, blank=True)
+    place_of_supply_code = models.CharField(max_length=2, blank=True)
+    supply_type = models.CharField(max_length=10, default="intra")
+    is_reverse_charge = models.BooleanField(default=False)
+    itc_status = models.CharField(max_length=16, choices=ITCStatus.choices, default=ITCStatus.UNVERIFIED, db_index=True)
     bill_no = models.CharField(max_length=50, blank=True)
     date = models.DateField(default=timezone.localdate)
     due_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.POSTED, db_index=True)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     discount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    utgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    cess_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     tax_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     additional_charges = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     total = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
@@ -69,10 +84,17 @@ class Purchase(TenantModel):
 class PurchaseItem(models.Model):
     purchase = models.ForeignKey(Purchase, on_delete=models.CASCADE, related_name="items")
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT)
+    hsn_code = models.CharField(max_length=20, blank=True)
     qty = models.DecimalField(max_digits=10, decimal_places=2)
     cost_price = models.DecimalField(max_digits=10, decimal_places=2)
     discount = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)
     gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=ZERO)
+    cess_rate = models.DecimalField(max_digits=5, decimal_places=2, default=ZERO)
+    cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    utgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
+    cess_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     gst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     line_total = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     returned_qty = models.DecimalField(max_digits=10, decimal_places=2, default=ZERO)

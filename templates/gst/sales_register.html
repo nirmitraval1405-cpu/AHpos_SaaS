@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}GST Sales Register · AH POS{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">GST Sales Register</h1>
+    <p class="text-sm text-slate-500">{{ period_label }} · Historical invoice tax snapshots (CGST, SGST, IGST, UTGST, Cess)</p>
+  </div>
+  {% include "gst/_nav.html" %}
+
+  <form method="get" class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
+    <input type="text" name="q" value="{{ q }}" placeholder="Search Invoice #, customer, GSTIN..." class="pos-input max-w-xs">
+    <select name="type" class="pos-input max-w-[140px]">
+      <option value="">All (B2B + B2C)</option>
+      <option value="b2b" {% if inv_type == 'b2b' %}selected{% endif %}>B2B Only</option>
+      <option value="b2c" {% if inv_type == 'b2c' %}selected{% endif %}>B2C Only</option>
+    </select>
+    <input type="hidden" name="range" value="custom">
+    <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" class="rounded-xl border border-slate-200 px-3 py-2">
+    <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" class="rounded-xl border border-slate-200 px-3 py-2">
+    <button class="rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white">Filter</button>
+  </form>
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 font-semibold uppercase text-slate-500">
+          <tr>
+            <th class="px-4 py-3">Invoice #</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Type</th>
+            <th class="px-4 py-3">Customer / GSTIN</th><th class="px-4 py-3">Supply</th>
+            <th class="px-4 py-3 text-right">Taxable</th><th class="px-4 py-3 text-right">CGST</th>
+            <th class="px-4 py-3 text-right">SGST/UT</th><th class="px-4 py-3 text-right">IGST</th>
+            <th class="px-4 py-3 text-right">Total</th><th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for s in page_obj %}
+            <tr class="hover:bg-slate-50">
+              <td class="px-4 py-3 font-mono font-bold"><a href="{% url 'sale_detail' s.pk %}" class="text-brand-600 hover:underline">{{ s.invoice_no }}</a></td>
+              <td class="px-4 py-3 text-slate-500">{{ s.created_at|date:"d M Y" }}</td>
+              <td class="px-4 py-3 uppercase font-semibold">{{ s.invoice_type }}</td>
+              <td class="px-4 py-3">{{ s.customer.name|default:"Walk-in" }}{% if s.customer_gstin_snapshot %}<span class="block font-mono text-[10px] text-slate-400">{{ s.customer_gstin_snapshot }}</span>{% endif %}</td>
+              <td class="px-4 py-3 uppercase">{{ s.supply_type }}</td>
+              <td class="px-4 py-3 text-right">₹{{ s.taxable_amount|default:s.subtotal }}</td>
+              <td class="px-4 py-3 text-right">₹{{ s.cgst_amount }}</td>
+              <td class="px-4 py-3 text-right">₹{{ s.sgst_amount|add:s.utgst_amount }}</td>
+              <td class="px-4 py-3 text-right">₹{{ s.igst_amount }}</td>
+              <td class="px-4 py-3 text-right font-bold">₹{{ s.total }}</td>
+              <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                <a href="{% url 'sale_invoice_pdf' s.pk %}" class="font-semibold text-brand-600 hover:underline">PDF</a>
+                <a href="{% url 'gst:sales_return_create' s.pk %}" class="font-semibold text-amber-700 hover:underline">Return</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="11" class="px-4 py-8 text-center text-slate-500">No sales invoices in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

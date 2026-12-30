@@ -150,7 +150,7 @@ def _extract_items_from_formset(items_formset):
 def _product_meta_map(shop, store):
     return {
         str(p.pk): {"cost": float(p.cost_price), "gst": float(p.gst_rate)}
-        for p in Product.objects.filter(shop=shop).for_store(store)
+        for p in Product.objects.filter(shop=shop, is_deleted=False).for_store(store)
     }
 
 
@@ -165,27 +165,30 @@ def purchase_add(request):
         instance=purchase,
         form_kwargs={"shop": request.shop, "store": store},
     )
-    if request.method == "POST" and form.is_valid() and items.is_valid():
-        rows = _extract_items_from_formset(items)
-        try:
-            saved = create_or_update_purchase(
-                request.shop,
-                store,
-                request.user,
-                supplier=form.cleaned_data["supplier"],
-                bill_no=form.cleaned_data["bill_no"],
-                date=form.cleaned_data["date"],
-                due_date=form.cleaned_data["due_date"],
-                status=form.cleaned_data["status"],
-                discount=form.cleaned_data["discount"] or ZERO,
-                additional_charges=form.cleaned_data["additional_charges"] or ZERO,
-                notes=form.cleaned_data["notes"],
-                items_data=rows,
-            )
-            messages.success(request, f"Purchase {saved.bill_no} ({saved.get_status_display()}) saved.")
-            return redirect("purchase_detail", pk=saved.pk)
-        except PurchaseError as exc:
-            messages.error(request, str(exc))
+    if request.method == "POST":
+        if form.is_valid() and items.is_valid():
+            rows = _extract_items_from_formset(items)
+            try:
+                saved = create_or_update_purchase(
+                    request.shop,
+                    store,
+                    request.user,
+                    supplier=form.cleaned_data["supplier"],
+                    bill_no=form.cleaned_data["bill_no"],
+                    date=form.cleaned_data["date"],
+                    due_date=form.cleaned_data["due_date"],
+                    status=form.cleaned_data["status"],
+                    discount=form.cleaned_data["discount"] or ZERO,
+                    additional_charges=form.cleaned_data["additional_charges"] or ZERO,
+                    notes=form.cleaned_data["notes"],
+                    items_data=rows,
+                )
+                messages.success(request, f"Purchase {saved.bill_no} ({saved.get_status_display()}) saved.")
+                return redirect("purchase_detail", pk=saved.pk)
+            except PurchaseError as exc:
+                messages.error(request, str(exc))
+        else:
+            messages.error(request, "Please check the highlighted purchase fields and line items.")
     return render(
         request,
         "purchases/form.html",
@@ -224,29 +227,32 @@ def purchase_edit(request, pk):
         instance=purchase,
         form_kwargs={"shop": request.shop, "store": purchase.store or store},
     )
-    if request.method == "POST" and form.is_valid() and items.is_valid():
-        rows = _extract_items_from_formset(items)
-        try:
-            saved = create_or_update_purchase(
-                request.shop,
-                purchase.store or store,
-                request.user,
-                supplier=form.cleaned_data["supplier"],
-                bill_no=form.cleaned_data["bill_no"],
-                date=form.cleaned_data["date"],
-                due_date=form.cleaned_data["due_date"],
-                status=form.cleaned_data["status"],
-                discount=form.cleaned_data["discount"] or ZERO,
-                additional_charges=form.cleaned_data["additional_charges"] or ZERO,
-                notes=form.cleaned_data["notes"],
-                items_data=rows,
-                purchase=purchase,
-                edit_reason=form.cleaned_data.get("edit_reason", ""),
-            )
-            messages.success(request, f"Purchase {saved.bill_no} updated.")
-            return redirect("purchase_detail", pk=saved.pk)
-        except PurchaseError as exc:
-            messages.error(request, str(exc))
+    if request.method == "POST":
+        if form.is_valid() and items.is_valid():
+            rows = _extract_items_from_formset(items)
+            try:
+                saved = create_or_update_purchase(
+                    request.shop,
+                    purchase.store or store,
+                    request.user,
+                    supplier=form.cleaned_data["supplier"],
+                    bill_no=form.cleaned_data["bill_no"],
+                    date=form.cleaned_data["date"],
+                    due_date=form.cleaned_data["due_date"],
+                    status=form.cleaned_data["status"],
+                    discount=form.cleaned_data["discount"] or ZERO,
+                    additional_charges=form.cleaned_data["additional_charges"] or ZERO,
+                    notes=form.cleaned_data["notes"],
+                    items_data=rows,
+                    purchase=purchase,
+                    edit_reason=form.cleaned_data.get("edit_reason", ""),
+                )
+                messages.success(request, f"Purchase {saved.bill_no} updated.")
+                return redirect("purchase_detail", pk=saved.pk)
+            except PurchaseError as exc:
+                messages.error(request, str(exc))
+        else:
+            messages.error(request, "Please check the highlighted purchase fields and line items.")
     return render(
         request,
         "purchases/form.html",

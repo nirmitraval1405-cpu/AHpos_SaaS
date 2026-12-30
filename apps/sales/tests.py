@@ -37,6 +37,22 @@ class SaleTests(TestCase):
         void_sale(self.shop, sale.pk)
         self.assertEqual(self.stock(), 5)
 
+    def test_pos_product_line_discount_persists_on_sale_and_item(self):
+        self.client.force_login(self.user)
+        res = self._post_checkout({
+            "key": str(uuid.uuid4()),
+            "items": [{"product": self.pen.pk, "qty": 2, "line_discount": "36.00"}],
+            "discount": "0.00",
+            "payments": [{"mode": "cash", "amount": "200.00"}],
+        })
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["total"], "200.00")
+        self.assertEqual(body["discount"], "36.00")
+        sale = Sale.objects.get(pk=body["id"])
+        self.assertEqual(str(sale.discount), "36.00")
+        self.assertEqual(str(sale.items.first().discount_amount), "36.00")
+
     def test_cannot_oversell(self):
         with self.assertRaises(SaleError):
             create_sale(self.shop, self.user, self.bill(9, 1062))

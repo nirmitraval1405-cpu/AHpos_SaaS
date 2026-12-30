@@ -30,7 +30,20 @@
         {% for field in form %}
           <div>
             <label for="{{ field.id_for_label }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ field.label }}</label>
-            {{ field }}
+            {% if field.field.widget.input_type == "password" %}
+              <div class="relative" data-pw-wrap style="position: relative;">
+                {{ field }}
+                <button type="button" data-pw-toggle
+                        aria-label="Show password" title="Show password"
+                        style="position: absolute; top: 50%; right: 0.5rem; transform: translateY(-50%);"
+                        class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 focus:outline-none">
+                  <svg data-eye-open xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg data-eye-closed xmlns="http://www.w3.org/2000/svg" class="hidden h-4 w-4" style="display: none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
+                </button>
+              </div>
+            {% else %}
+              {{ field }}
+            {% endif %}
             {% for error in field.errors %}<p class="mt-1 text-xs text-red-600">{{ error }}</p>{% endfor %}
           </div>
         {% endfor %}
@@ -42,6 +55,24 @@
       </p>
     </div>
   </div>
-  <script>lucide.createIcons();</script>
+  <script>
+    lucide.createIcons();
+    document.querySelectorAll("[data-pw-wrap]").forEach((wrap) => {
+      const input = wrap.querySelector("input");
+      const btn = wrap.querySelector("[data-pw-toggle]");
+      if (!input || !btn) return;
+      input.style.paddingRight = "2.75rem";
+      const openIcon = btn.querySelector("[data-eye-open]");
+      const closedIcon = btn.querySelector("[data-eye-closed]");
+      btn.addEventListener("click", () => {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        btn.setAttribute("title", show ? "Hide password" : "Show password");
+        openIcon.style.display = show ? "none" : "block";
+        closedIcon.style.display = show ? "block" : "none";
+      });
+    });
+  </script>
 </body>
 </html>

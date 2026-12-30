@@ -1,4 +1,7 @@
+import base64
 import random
+import struct
+import zlib
 from xml.sax.saxutils import escape
 
 # Code 128 bar/space module widths (values 0..105) per ISO/IEC 15417
@@ -20,6 +23,9 @@ _CODE128_PATTERNS = (
 )
 _CODE128_STOP = "2331112"
 _START_B = 104
+_START_C = 105
+_CODE_C = 99
+_CODE_B = 100
 
 # EAN / UPC module encodings per ISO/IEC 15420
 _EAN_L = ("0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011")
@@ -118,6 +124,47 @@ def _widths_to_bits(pattern: str) -> list[int]:
     return bits
 
 
+def _encode_code128(clean: str) -> list[int]:
+    """Encode printable ASCII using optimal Code 128 Set B/C switching (halves width for digits)."""
+    n = len(clean)
+
+    def digit_run(pos: int) -> int:
+        k = pos
+        while k < n and "0" <= clean[k] <= "9":
+            k += 1
+        return k - pos
+
+    idx = 0
+    first_digits = digit_run(0)
+    if first_digits >= 4 or (first_digits == 2 and n == 2):
+        mode = "C"
+        codes = [_START_C]
+    else:
+        mode = "B"
+        codes = [_START_B]
+
+    while idx < n:
+        if mode == "C":
+            if idx + 1 < n and "0" <= clean[idx] <= "9" and "0" <= clean[idx + 1] <= "9":
+                codes.append(int(clean[idx:idx + 2]))
+                idx += 2
+            else:
+                codes.append(_CODE_B)
+                mode = "B"
+        else:
+            d = digit_run(idx)
+            if d >= 6 or (d >= 4 and (d % 2 == 0 or idx + d < n)):
+                codes.append(_CODE_C)
+                mode = "C"
+            else:
+                codes.append(ord(clean[idx]) - 32)
+                idx += 1
+
+    checksum = (codes[0] + sum(i * v for i, v in enumerate(codes[1:], start=1))) % 103
+    codes.append(checksum)
+    return codes
+
+
 def barcode_bits(text: str, barcode_type: str = "code128") -> list[int]:
     """Return 1D module bitstring (1=black bar, 0=space) for the barcode format."""
     val = (text or "").strip()
@@ -152,10 +199,8 @@ def barcode_bits(text: str, barcode_type: str = "code128") -> list[int]:
     clean = "".join(ch for ch in val if 32 <= ord(ch) <= 126)
     if not clean:
         return []
-    values = [ord(ch) - 32 for ch in clean]
-    checksum = (_START_B + sum(i * v for i, v in enumerate(values, start=1))) % 103
     bits = []
-    for code in [_START_B, *values, checksum]:
+    for code in _encode_code128(clean):
         bits.extend(_widths_to_bits(_CODE128_PATTERNS[code]))
     bits.extend(_widths_to_bits(_CODE128_STOP))
     return bits
@@ -331,6 +376,7 @@ def render_barcode_svg(
     show_number: bool = True,
     height: int = 52,
     bar_width: int = 2,
+    stretch_1d: bool = False,
 ) -> str:
     """Render crisp vector SVG for Code 128, EAN-13, EAN-8, UPC-A, or QR Code."""
     clean = (text or "").strip()
@@ -354,14 +400,15 @@ def render_barcode_svg(
         total_h = dim + text_h
         txt = (
             f'<text x="{dim / 2:.1f}" y="{dim + 12}" text-anchor="middle" '
-            f'font-family="ui-monospace, monospace" font-size="11" fill="#0f172a">{label}</text>'
+            f'font-family="ui-monospace, monospace" font-size="11" fill="#000000">{label}</text>'
             if show_number else ""
         )
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dim} {total_h}" '
-            f'width="{dim}" height="{total_h}" role="img" aria-label="QR {label}">'
+            f'width="{dim}" height="{total_h}" preserveAspectRatio="xMidYMid meet" '
+            f'role="img" aria-label="QR {label}">'
             f'<rect width="100%" height="100%" fill="#ffffff"/>'
-            f'<g fill="#0f172a">{"".join(rects)}</g>{txt}</svg>'
+            f'<g fill="#000000" shape-rendering="crispEdges">{"".join(rects)}</g>{txt}</svg>'
         )
 
     bits = barcode_bits(clean, barcode_type)
@@ -369,22 +416,275 @@ def render_barcode_svg(
         return ""
     quiet = 8 * bar_width
     total_width = len(bits) * bar_width + 2 * quiet
-    text_h = 20 if show_number else 6
-    total_height = height + 4 + text_h
-    rects = _bits_to_rects(bits, quiet, 4, height, bar_width)
+    top_pad = 0 if stretch_1d else 4
+    text_h = 20 if show_number else (0 if stretch_1d else 4)
+    total_height = height + top_pad + text_h
+    rects = _bits_to_rects(bits, quiet, top_pad, height, bar_width)
     label = escape(clean)
+    aspect = "none" if stretch_1d else "xMidYMid meet"
     txt = (
         f'<text x="{total_width / 2:.1f}" y="{height + 19}" text-anchor="middle" '
-        f'font-family="ui-monospace, monospace" font-size="13" fill="#0f172a">{label}</text>'
+        f'font-family="ui-monospace, monospace" font-size="13" fill="#000000">{label}</text>'
         if show_number else ""
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total_width} {total_height}" '
-        f'width="{total_width}" height="{total_height}" role="img" aria-label="Barcode {label}">'
+        f'width="{total_width}" height="{total_height}" preserveAspectRatio="{aspect}" '
+        f'role="img" aria-label="Barcode {label}">'
         f'<rect width="100%" height="100%" fill="#ffffff"/>'
-        f'<g fill="#0f172a">{"".join(rects)}</g>{txt}</svg>'
+        f'<g fill="#000000">{"".join(rects)}</g>{txt}</svg>'
     )
 
 
 def code128b_svg(text: str, height: int = 56, bar_width: int = 2) -> str:
     return render_barcode_svg(text, "code128", show_number=True, height=height, bar_width=bar_width)
+
+
+def barcode_layout_metrics(
+    text: str,
+    barcode_type: str = "code128",
+    *,
+    label_width_mm: float = 50.0,
+    label_height_mm: float = 30.0,
+    dpi: int = 203,
+    barcode_width_mm: float | None = None,
+    barcode_height_mm: float = 9.0,
+    scale_pct: float = 100.0,
+    quiet_left_mm: float | None = None,
+    quiet_right_mm: float | None = None,
+    preferred_quiet: int = 10,
+) -> dict:
+    """Compute exact integer printer-dot geometry and quiet zones for crisp thermal printing."""
+    clean = (text or "").strip()
+    dpi = max(150, min(600, int(dpi or 203)))
+    dots_per_mm = dpi / 25.4
+    w_mm = max(15.0, float(label_width_mm or 50.0))
+    h_mm = max(10.0, float(label_height_mm or 30.0))
+    scale = max(50.0, min(200.0, float(scale_pct or 100.0))) / 100.0
+    eff_height_mm = round(max(4.0, float(barcode_height_mm or 9.0) * scale), 2)
+    bar_height_dots = max(16, round(eff_height_mm * dots_per_mm))
+    label_dots_w = round(w_mm * dots_per_mm)
+    side_pad_mm = 1.5 if w_mm >= 38 else 1.0
+    max_label_dots = max(24, int((w_mm - 2 * side_pad_mm) * dots_per_mm))
+
+    if barcode_type == "qr":
+        mat = qr_matrix(clean) if clean else []
+        m_size = len(mat) or 21
+        q_l_dots = max(2, round(float(quiet_left_mm) * dots_per_mm)) if quiet_left_mm is not None else 0
+        q_r_dots = max(2, round(float(quiet_right_mm) * dots_per_mm)) if quiet_right_mm is not None else 0
+        quiet = 2
+        total = m_size + 2 * quiet
+        req_w = float(barcode_width_mm or 0) * scale
+        budget_dots = min(label_dots_w, round(req_w * dots_per_mm)) if req_w > 0 else max_label_dots
+        cell_dots = max(1, (budget_dots - q_l_dots - q_r_dots) // m_size) if (q_l_dots or q_r_dots) else max(1, budget_dots // total)
+        l_dots = q_l_dots or (quiet * cell_dots)
+        r_dots = q_r_dots or (quiet * cell_dots)
+        w_dots = m_size * cell_dots + l_dots + r_dots
+        actual_w_mm = round(w_dots / dots_per_mm, 2)
+        warnings = []
+        if req_w > w_mm:
+            warnings.append(f"Barcode width ({req_w:.1f}mm) exceeds label width ({w_mm:g}mm).")
+        if cell_dots < 2:
+            warnings.append(f"QR module width ({round(cell_dots / dots_per_mm, 3)}mm) is too small at {dpi} DPI.")
+        if eff_height_mm > max(4.0, h_mm - 3.5):
+            warnings.append(f"Barcode height ({eff_height_mm:.1f}mm) exceeds usable label height ({max(4.0, h_mm - 3.5):.1f}mm).")
+        return {
+            "kind": "qr",
+            "dpi": dpi,
+            "data_modules": m_size,
+            "quiet_modules": quiet,
+            "total_modules": total,
+            "module_dots": cell_dots,
+            "module_mm": round(cell_dots / dots_per_mm, 3),
+            "left_quiet_dots": l_dots,
+            "right_quiet_dots": r_dots,
+            "left_quiet_mm": round(l_dots / dots_per_mm, 2),
+            "right_quiet_mm": round(r_dots / dots_per_mm, 2),
+            "quiet_mm": round(min(l_dots, r_dots) / dots_per_mm, 2),
+            "bar_height_dots": min(w_dots, bar_height_dots),
+            "height_mm": eff_height_mm,
+            "width_dots": w_dots,
+            "width_mm": actual_w_mm,
+            "fit_ok": len(warnings) == 0,
+            "fit_warning": " ".join(warnings),
+            "bits": [],
+        }
+
+    bits = barcode_bits(clean, barcode_type) if clean else []
+    data_mod = len(bits)
+    if not data_mod:
+        return {
+            "kind": "1d", "dpi": dpi, "data_modules": 0, "quiet_modules": 0, "total_modules": 0,
+            "module_dots": 0, "module_mm": 0.0, "left_quiet_dots": 0, "right_quiet_dots": 0,
+            "left_quiet_mm": 0.0, "right_quiet_mm": 0.0, "quiet_mm": 0.0,
+            "bar_height_dots": bar_height_dots, "height_mm": eff_height_mm,
+            "width_dots": 0, "width_mm": 0.0, "fit_ok": False, "fit_warning": "No barcode data to render.", "bits": [],
+        }
+
+    req_w_mm = float(barcode_width_mm or 0) * scale
+    has_explicit_quiet = quiet_left_mm is not None or quiet_right_mm is not None
+    q_l_dots = max(0, round((float(quiet_left_mm) if quiet_left_mm is not None else 2.5) * dots_per_mm))
+    q_r_dots = max(0, round((float(quiet_right_mm) if quiet_right_mm is not None else 2.5) * dots_per_mm))
+
+    warnings = []
+    if req_w_mm > w_mm:
+        warnings.append(f"Requested barcode width ({req_w_mm:.1f}mm) exceeds label width ({w_mm:g}mm).")
+
+    if req_w_mm > 0:
+        # Target width explicitly chosen: calculate integer printer dots that fit without horizontal stretching
+        budget_dots = min(label_dots_w, round(req_w_mm * dots_per_mm))
+        if has_explicit_quiet:
+            avail_bar_dots = budget_dots - q_l_dots - q_r_dots
+            best_dots = avail_bar_dots // data_mod if avail_bar_dots > 0 else 0
+            left_dots, right_dots = q_l_dots, q_r_dots
+            best_quiet = min(left_dots, right_dots) // max(1, best_dots) if best_dots else 0
+        else:
+            best_dots = max(0, budget_dots // (data_mod + 14))
+            best_quiet = 10 if (best_dots and best_dots * (data_mod + 20) <= budget_dots) else 7
+            left_dots = right_dots = best_quiet * max(1, best_dots)
+    elif has_explicit_quiet:
+        # Auto width inside label margins with explicit Left/Right quiet zones
+        avail_bar_dots = max_label_dots - q_l_dots - q_r_dots
+        raw_dots = avail_bar_dots // data_mod if avail_bar_dots > 0 else 0
+        base_dots = min(raw_dots, 4 if dpi <= 240 else 6)
+        if scale != 1.0 and base_dots >= 1:
+            scaled_dots = max(1, round(base_dots * scale))
+            if scaled_dots * data_mod + q_l_dots + q_r_dots <= label_dots_w:
+                best_dots = scaled_dots
+            else:
+                best_dots = scaled_dots
+                warnings.append(
+                    f"Scale ({int(scale * 100)}%) needs {round((scaled_dots * data_mod + q_l_dots + q_r_dots) / dots_per_mm, 1)}mm, "
+                    f"which exceeds {w_mm:g}mm label width."
+                )
+        else:
+            best_dots = base_dots
+        left_dots, right_dots = q_l_dots, q_r_dots
+        best_quiet = min(left_dots, right_dots) // max(1, best_dots) if best_dots else 0
+    else:
+        # Pure auto-fit mode (backwards compatible)
+        best_dots = 1
+        best_quiet = 7
+        for q in (preferred_quiet, 8, 7):
+            cand = max_label_dots // (data_mod + 2 * q)
+            if cand >= 2:
+                best_dots = cand
+                best_quiet = q
+                break
+        else:
+            best_dots = max(1, max_label_dots // (data_mod + 2 * 7))
+            best_quiet = 7
+        best_dots = min(best_dots, 4 if dpi <= 240 else 6)
+        if scale != 1.0:
+            best_dots = max(1, round(best_dots * scale))
+        left_dots = right_dots = best_quiet * best_dots
+
+    eff_dots = max(1, best_dots)
+    width_dots = data_mod * eff_dots + left_dots + right_dots
+    total_mod = data_mod + round((left_dots + right_dots) / eff_dots)
+    module_mm = round(eff_dots / dots_per_mm, 3)
+    left_q_mm = round(left_dots / dots_per_mm, 2)
+    right_q_mm = round(right_dots / dots_per_mm, 2)
+    actual_w_mm = round(width_dots / dots_per_mm, 2)
+
+    min_dots = 2 if dpi <= 240 else 1
+    if best_dots < min_dots:
+        min_req_w = round((data_mod * min_dots + max(left_dots, 7 * min_dots) + max(right_dots, 7 * min_dots)) / dots_per_mm, 1)
+        warnings.append(
+            f"Requested width ({req_w_mm or w_mm:.1f}mm) leaves {best_dots} dot(s)/bar at {dpi} DPI "
+            f"(>= {min_dots} dots / {round(min_dots / dots_per_mm, 3)}mm needed to prevent bar merging). "
+            f"Minimum needed: {min_req_w}mm."
+        )
+    elif best_dots >= min_dots:
+        min_q_dots = 7 * eff_dots
+        if left_dots < min_q_dots or right_dots < min_q_dots:
+            min_q_mm = round(min_q_dots / dots_per_mm, 2)
+            warnings.append(
+                f"Quiet zone (L: {left_q_mm}mm, R: {right_q_mm}mm) is below 7× module width ({min_q_mm}mm) and may cause missed scans."
+            )
+    if width_dots > label_dots_w:
+        warnings.append(f"Total barcode width ({actual_w_mm}mm) exceeds label width ({w_mm:g}mm).")
+    if eff_height_mm > max(4.0, h_mm - 3.5):
+        warnings.append(f"Barcode height ({eff_height_mm:.1f}mm) exceeds usable label height ({max(4.0, h_mm - 3.5):.1f}mm).")
+
+    return {
+        "kind": "1d",
+        "dpi": dpi,
+        "data_modules": data_mod,
+        "quiet_modules": best_quiet,
+        "total_modules": total_mod,
+        "module_dots": eff_dots,
+        "module_mm": module_mm,
+        "left_quiet_dots": left_dots,
+        "right_quiet_dots": right_dots,
+        "left_quiet_mm": left_q_mm,
+        "right_quiet_mm": right_q_mm,
+        "quiet_mm": round(min(left_q_mm, right_q_mm), 2),
+        "bar_height_dots": bar_height_dots,
+        "height_mm": eff_height_mm,
+        "width_dots": width_dots,
+        "width_mm": actual_w_mm,
+        "fit_ok": len(warnings) == 0,
+        "fit_warning": " ".join(warnings),
+        "bits": bits,
+    }
+
+
+def _png_chunk(tag: bytes, data: bytes) -> bytes:
+    crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+    return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", crc)
+
+
+def render_barcode_png_data_url(
+    text: str,
+    barcode_type: str = "code128",
+    *,
+    module_dots: int = 2,
+    quiet_modules: int = 10,
+    left_quiet_dots: int | None = None,
+    right_quiet_dots: int | None = None,
+    bar_height_dots: int = 64,
+) -> str:
+    """Render an unblurred, 100% pure #000000/#FFFFFF PNG at exact integer printer dots."""
+    clean = (text or "").strip()
+    if not clean:
+        return ""
+    md = max(1, int(module_dots or 2))
+
+    if barcode_type == "qr":
+        mat = qr_matrix(clean)
+        q = max(2, int(quiet_modules or 2))
+        dim = (len(mat) + 2 * q) * md
+        rows_bytes = bytearray()
+        white_row = b"\x00" + (b"\xff" * dim)
+        for _ in range(q * md):
+            rows_bytes.extend(white_row)
+        for row in mat:
+            line = bytearray(b"\x00" + (b"\xff" * (q * md)))
+            for val in row:
+                line.extend((b"\x00" if val else b"\xff") * md)
+            line.extend(b"\xff" * (q * md))
+            for _ in range(md):
+                rows_bytes.extend(line)
+        for _ in range(q * md):
+            rows_bytes.extend(white_row)
+        w, h = dim, dim
+    else:
+        bits = barcode_bits(clean, barcode_type)
+        if not bits:
+            return ""
+        q = max(7, int(quiet_modules or 10))
+        lq = max(0, int(left_quiet_dots)) if left_quiet_dots is not None else q * md
+        rq = max(0, int(right_quiet_dots)) if right_quiet_dots is not None else q * md
+        w = len(bits) * md + lq + rq
+        h = max(16, int(bar_height_dots or 64))
+        line = bytearray(b"\x00" + (b"\xff" * lq))
+        for b in bits:
+            line.extend((b"\x00" if b else b"\xff") * md)
+        line.extend(b"\xff" * rq)
+        rows_bytes = bytes(line) * h
+
+    ihdr = struct.pack("!IIBBBBB", w, h, 8, 0, 0, 0, 0)
+    idat = zlib.compress(bytes(rows_bytes), level=6)
+    png = b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", idat) + _png_chunk(b"IEND", b"")
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")

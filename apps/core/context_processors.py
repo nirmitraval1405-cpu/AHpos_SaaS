@@ -13,6 +13,7 @@ NAV = [
     ("Sales", "shopping-cart", "sales", "sales", ""),
     ("Cash Shifts", "wallet", "cash_dashboard", "cash_management", ""),
     ("Reports", "bar-chart-3", "reports", "reports", ""),
+    ("GST Compliance", "percent", "gst:overview", "gst_view", ""),
     ("Staff & Roles", "shield-check", "settings_users", "user_management", ""),
     ("Store Settings", "store", "store_settings", "settings", ""),
     ("Settings", "settings", "settings", None, ""),
@@ -28,6 +29,9 @@ INVENTORY_CHILDREN = [
     ("Stock Adjustment", "products", "inventory", ""),
     ("Stock Transfers", "transfer_list", "inventory", ""),
     ("Barcode & Price Tags", "barcode_labels", "barcode_view", ""),
+    ("Import / Export", "product_import", "product_import_export", ""),
+    ("Maintenance & Valuation", "product_maintenance", "inventory", ""),
+    ("Activity History", "product_activity", "products", ""),
 ]
 
 LIGHTWEIGHT_URL_NAMES = frozenset({
@@ -39,11 +43,20 @@ LIGHTWEIGHT_URL_NAMES = frozenset({
     "sale_email",
     "sale_void",
     "label_barcode_svg",
+    "label_search_products",
     "barcode_generate",
     "label_generate_barcodes",
     "label_update_barcode",
     "label_save_template",
     "label_export_pdf",
+    "product_export",
+    "product_import_sample",
+    "product_batch_action",
+    "product_toggle_active",
+    "category_save",
+    "category_delete",
+    "category_toggle_hidden",
+    "category_reorder",
     "transfer_store_stock",
     "supplier_ledger_export",
     "supplier_ledger_adjust",
@@ -69,6 +82,9 @@ LIGHTWEIGHT_URL_NAMES = frozenset({
     "store_settings_branch_create",
     "customers_code_generate",
     "suppliers_code_generate",
+    "sale_invoice_pdf",
+    "validate_gstin",
+    "export_products",
 })
 
 # Views whose HX-Request returns a fragment without base.html navigation.
@@ -102,7 +118,10 @@ def navigation(request):
         return {}
 
     current = request.resolver_match.url_name if request.resolver_match else None
-    if current == "report_detail":
+    app_ns = request.resolver_match.app_name if request.resolver_match else None
+    if app_ns == "gst":
+        active_group = "gst:overview"
+    elif current == "report_detail":
         active_group = "reports"
     elif current and current.startswith("cash_"):
         active_group = "cash_dashboard"

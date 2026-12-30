@@ -1,105 +1,768 @@
 {% extends "base.html" %}
-{% block title %}Products · AH POS{% endblock %}
+{% block title %}Products & Inventory · AH POS{% endblock %}
 {% block content %}
-<div x-data="{ selectedIds: [], batchAction: 'set_category', priceMode: 'fixed', toggleAll(checked) {
-       const boxes = document.querySelectorAll('input[name=\'product_ids\']');
-       this.selectedIds = [];
-       boxes.forEach(b => { b.checked = checked; if (checked) this.selectedIds.push(b.value); });
-     } }">
+<div x-data="inventoryPage()" class="space-y-4">
+
+  <!-- Header & Metrics Bar -->
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-bold">Products</h1>
-      <p class="mt-0.5 text-xs text-slate-500">Showing stock for branch: <strong class="text-slate-700">{{ active_store.name|default:"Main Branch" }}</strong></p>
+      <h1 class="text-2xl font-bold text-slate-900">Inventory & Product Management</h1>
+      <p class="mt-0.5 text-xs text-slate-500">
+        Branch: <strong class="text-slate-700">{{ active_store.name|default:"Main Branch" }}</strong> ·
+        Total Catalog: <strong class="text-slate-700">{{ total_products_count }}</strong> ·
+        Showing: <strong class="text-slate-700">{{ filtered_count }}</strong>
+        {% if trash_count %} · <a href="?tab=trash" class="font-semibold text-rose-600 hover:underline">Trash ({{ trash_count }})</a>{% endif %}
+      </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold">
-        <a href="?tab={{ tab }}&view=list{% if q %}&q={{ q|urlencode }}{% endif %}"
+        <a href="?tab={{ tab }}&view=list&per_page={{ per_page }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if filters.category %}&category={{ filters.category|urlencode }}{% endif %}"
            class="rounded-lg px-2.5 py-1 {% if view_mode != 'grid' %}bg-brand-600 text-white{% else %}text-slate-600 hover:text-slate-900{% endif %}">List</a>
-        <a href="?tab={{ tab }}&view=grid{% if q %}&q={{ q|urlencode }}{% endif %}"
+        <a href="?tab={{ tab }}&view=grid&per_page={{ per_page }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if filters.category %}&category={{ filters.category|urlencode }}{% endif %}"
            class="rounded-lg px-2.5 py-1 {% if view_mode == 'grid' %}bg-brand-600 text-white{% else %}text-slate-600 hover:text-slate-900{% endif %}">Grid</a>
       </div>
       {% if user_perms.inventory %}
-        <a href="{% url 'transfer_list' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Transfers</a>
+        <a href="{% url 'transfer_list' %}" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Transfers</a>
       {% endif %}
-      <a href="{% url 'category_add' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Add category</a>
-      <a href="{% url 'brands' %}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Brands</a>
-      <a href="{% url 'product_add' %}" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Add product</a>
+      <a href="{% url 'brands' %}" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Brands</a>
+      {% if can_manage %}
+        <a href="{% url 'product_add' %}" class="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700">
+          <i data-lucide="plus" class="h-4 w-4"></i> Add product
+        </a>
+      {% endif %}
     </div>
   </div>
 
-  {% if batch_msg %}
-    <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">{{ batch_msg }}</div>
-  {% endif %}
-  {% if batch_error %}
-    <div class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">{{ batch_error }}</div>
-  {% endif %}
-
-  <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
-    <div class="flex gap-2 text-sm font-medium">
-      <a href="?tab=all&view={{ view_mode }}" class="rounded-full px-4 py-1.5 {% if tab == 'all' %}bg-brand-600 text-white{% else %}bg-white{% endif %}">All</a>
-      <a href="?tab=low&view={{ view_mode }}" class="rounded-full px-4 py-1.5 {% if tab == 'low' %}bg-brand-600 text-white{% else %}bg-white{% endif %}">Low stock</a>
-      <a href="?tab=out&view={{ view_mode }}" class="rounded-full px-4 py-1.5 {% if tab == 'out' %}bg-brand-600 text-white{% else %}bg-white{% endif %}">Out of stock</a>
-    </div>
-
-    <form method="get" class="flex w-full max-w-md gap-2">
-      <input type="hidden" name="tab" value="{{ tab }}">
-      <input type="hidden" name="view" value="{{ view_mode }}">
-      <input type="search" name="q" value="{{ q }}" placeholder="Search name, SKU or barcode"
-             hx-get="{% url 'products' %}?tab={{ tab|urlencode }}&view={{ view_mode }}" hx-trigger="input changed delay:300ms, search"
-             hx-target="#cards"
-             class="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20">
-      <button type="submit" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Search</button>
-    </form>
-  </div>
-
-  <!-- Batch Action Form -->
-  <form method="post" action="{% url 'product_batch_action' %}" class="mt-4 space-y-4">
-    {% csrf_token %}
+  <!-- Organized SaaS Action Toolbar -->
+  <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm text-xs">
     {% if can_manage %}
-      <div x-show="selectedIds.length" x-cloak
-           class="flex flex-wrap items-center gap-2.5 rounded-2xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-xs">
-        <span class="font-bold text-brand-700"><span x-text="selectedIds.length"></span> selected</span>
-        <select name="batch_action" x-model="batchAction" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold">
-          <option value="set_category">Set Category</option>
-          <option value="set_brand">Set Brand</option>
-          <option value="adjust_price">Update Selling Price</option>
-        </select>
-
-        <template x-if="batchAction === 'set_category'">
-          <select name="category_id" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-            <option value="">— No Category —</option>
-            {% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
-          </select>
-        </template>
-
-        <template x-if="batchAction === 'set_brand'">
-          <input type="text" name="brand_name" list="batch-brand-list" placeholder="Enter brand name..."
-                 class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-        </template>
-
-        <template x-if="batchAction === 'adjust_price'">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <select name="price_mode" x-model="priceMode" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5">
-              <option value="fixed">Set Fixed Price ₹</option>
-              <option value="pct_up">Increase by %</option>
-              <option value="pct_down">Decrease by %</option>
-            </select>
-            <input type="number" name="price_value" step="0.01" min="0" required placeholder="Value"
-                   class="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-          </div>
-        </template>
-
-        <button type="submit" class="rounded-lg bg-brand-600 px-3.5 py-1.5 font-semibold text-white hover:bg-brand-700">
-          Apply Batch
+      <!-- Category Management -->
+      <div class="relative" x-data="{ open: false }">
+        <button type="button" @click="open = !open"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">
+          <i data-lucide="folder-tree" class="h-3.5 w-3.5 text-brand-600"></i> Categories <i data-lucide="chevron-down" class="h-3 w-3"></i>
         </button>
-        <button type="button" @click="toggleAll(false)" class="text-slate-500 hover:underline">Clear</button>
+        <div x-show="open" x-cloak @click.outside="open = false"
+             class="absolute left-0 z-30 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+          <button type="button" @click="openCatModal(null); open = false" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">New Group</button>
+          <button type="button" @click="editSelectedCat(); open = false" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">Edit Selected Group</button>
+          <button type="button" @click="deleteSelectedCat(); open = false" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-rose-600 hover:bg-rose-50">Delete Selected Group</button>
+          <a href="?show_hidden={% if show_hidden_cats %}0{% else %}1{% endif %}&tab={{ tab }}&view={{ view_mode }}"
+             class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">
+            {% if show_hidden_cats %}Hide Hidden Categories{% else %}Show Hidden Categories{% endif %}
+          </a>
+        </div>
       </div>
-      <datalist id="batch-brand-list">
-        {% for b in brands %}<option value="{{ b.name }}">{% endfor %}
-      </datalist>
+
+      <!-- Product Management -->
+      <div class="relative" x-data="{ open: false }">
+        <button type="button" @click="open = !open"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">
+          <i data-lucide="package" class="h-3.5 w-3.5 text-brand-600"></i> Products <i data-lucide="chevron-down" class="h-3 w-3"></i>
+        </button>
+        <div x-show="open" x-cloak @click.outside="open = false"
+             class="absolute left-0 z-30 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+          <button type="button" @click="window.location.reload()" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">Refresh List</button>
+          <a href="{% url 'product_add' %}" class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">New Product</a>
+          <button type="button" @click="editFirstSelected(); open = false" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">Edit Selected</button>
+          {% if user_perms.product_delete %}
+            <button type="button" @click="confirmBatch('soft_delete', 'Move selected product(s) to Trash? Historical sales and purchases remain intact.'); open = false"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-amber-700 hover:bg-amber-50">Delete / Bulk Delete</button>
+          {% endif %}
+          {% if user_perms.product_purge %}
+            <button type="button" @click="{% if entitlements.features.product_purge %}confirmBatch('purge', 'PERMANENTLY purge selected unused products? Products with sales or purchase history are protected.'){% else %}showUpgrade('Permanent Product Purge', 'Business Plan'){% endif %}; open = false"
+                    class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium text-rose-600 hover:bg-rose-50">
+              <span>Permanently Purge</span>
+              {% if not entitlements.features.product_purge %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">Business</span>{% endif %}
+            </button>
+          {% endif %}
+          {% if user_perms.product_merge %}
+            <button type="button" @click="{% if entitlements.features.product_merge %}openMergeModal(){% else %}showUpgrade('Merge Duplicate Products', 'Business Plan'){% endif %}; open = false"
+                    class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">
+              <span>Merge Products</span>
+              {% if not entitlements.features.product_merge %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">Business</span>{% endif %}
+            </button>
+          {% endif %}
+        </div>
+      </div>
     {% endif %}
 
-    <div id="cards">{% include "catalog/_cards.html" %}</div>
-  </form>
+    <!-- Product Utilities -->
+    <div class="relative" x-data="{ open: false }">
+      <button type="button" @click="open = !open"
+              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">
+        <i data-lucide="printer" class="h-3.5 w-3.5 text-brand-600"></i> Print &amp; Tags <i data-lucide="chevron-down" class="h-3 w-3"></i>
+      </button>
+      <div x-show="open" x-cloak @click.outside="open = false"
+           class="absolute left-0 z-30 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+        <a :href="printUrl('filtered')" target="_blank" class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">Print Filtered Products</a>
+        <a x-show="selectedIds.length" :href="printUrl('selected')" target="_blank" class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">Print Selected (<span x-text="selectedIds.length"></span>)</a>
+        <a :href="printUrl('all')" target="_blank" class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">Print All Products</a>
+        <hr class="my-1 border-slate-100">
+        <button type="button" @click="{% if entitlements.features.product_pdf_export %}openExportModal('pdf'){% else %}showUpgrade('Product PDF Export', 'Pro Plan'){% endif %}; open = false"
+                class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">
+          <span>Save as PDF</span>
+          {% if not entitlements.features.product_pdf_export %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">Pro</span>{% endif %}
+        </button>
+        {% if user_perms.barcode_view %}
+          <a :href="priceTagsUrl()" class="block rounded-lg px-2.5 py-2 font-medium text-brand-600 hover:bg-brand-50">Price Tags Generator</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Data Management -->
+    {% if user_perms.product_import_export %}
+      <div class="relative" x-data="{ open: false }">
+        <button type="button" @click="open = !open"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">
+          <i data-lucide="arrow-up-down" class="h-3.5 w-3.5 text-brand-600"></i> Import / Export <i data-lucide="chevron-down" class="h-3 w-3"></i>
+        </button>
+        <div x-show="open" x-cloak @click.outside="open = false"
+             class="absolute left-0 z-30 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+          {% if can_manage %}
+            <a href="{% url 'product_import' %}" class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">Import CSV / Excel</a>
+          {% endif %}
+          <button type="button" @click="openExportModal('csv'); open = false" class="flex w-full rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">Export CSV (Custom Cols)</button>
+          <button type="button" @click="{% if entitlements.features.advanced_import_export %}openExportModal('xlsx'){% else %}showUpgrade('Excel (.xlsx) Export', 'Pro Plan'){% endif %}; open = false"
+                  class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">
+            <span>Export Excel (.xlsx)</span>
+            {% if not entitlements.features.advanced_import_export %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">Pro</span>{% endif %}
+          </button>
+          <button type="button" @click="{% if entitlements.features.product_pdf_export %}openExportModal('pdf'){% else %}showUpgrade('PDF Catalog Export', 'Pro Plan'){% endif %}; open = false"
+                  class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">
+            <span>Export PDF</span>
+            {% if not entitlements.features.product_pdf_export %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">Pro</span>{% endif %}
+          </button>
+        </div>
+      </div>
+    {% endif %}
+
+    <!-- Advanced -->
+    <div class="relative" x-data="{ open: false }">
+      <button type="button" @click="open = !open"
+              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100">
+        <i data-lucide="sparkles" class="h-3.5 w-3.5 text-brand-600"></i> Advanced <i data-lucide="chevron-down" class="h-3 w-3"></i>
+      </button>
+      <div x-show="open" x-cloak @click.outside="open = false"
+           class="absolute left-0 z-30 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+        {% if can_manage %}
+          <button type="button" @click="batchAction='adjust_price'; open = false" class="flex w-full rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">Bulk Price Update</button>
+          <button type="button" @click="{% if entitlements.features.product_bulk_ops %}batchAction='adjust_stock'{% else %}showUpgrade('Bulk Stock Adjustment', 'Pro Plan'){% endif %}; open = false"
+                  class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium hover:bg-slate-50">
+            <span>Bulk Stock Adjustment</span>
+            {% if not entitlements.features.product_bulk_ops %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">Pro</span>{% endif %}
+          </button>
+        {% endif %}
+        <a href="{% if entitlements.features.product_activity %}{% url 'product_activity' %}{% else %}#{% endif %}"
+           @click="{% if not entitlements.features.product_activity %}$event.preventDefault(); showUpgrade('Product Activity History', 'Pro Plan');{% endif %}"
+           class="flex items-center justify-between rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">
+          <span>Product Activity History</span>
+          {% if not entitlements.features.product_activity %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">Pro</span>{% endif %}
+        </a>
+        {% if can_manage %}
+          <a href="{% url 'product_maintenance' %}?tab=duplicates" class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">Duplicate Product Finder</a>
+          <a href="{% url 'product_maintenance' %}?tab=diagnostics" class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">Inventory Maintenance</a>
+          <a href="{% url 'product_maintenance' %}?tab=valuation" class="block rounded-lg px-2.5 py-2 font-medium hover:bg-slate-50">Inventory Valuation</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Column Visibility Dropdown -->
+    <div class="relative ml-auto" x-data="{ open: false }">
+      <button type="button" @click="open = !open"
+              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-600 hover:bg-slate-50">
+        <i data-lucide="columns-3" class="h-3.5 w-3.5"></i> Columns
+      </button>
+      <div x-show="open" x-cloak @click.outside="open = false"
+           class="absolute right-0 z-30 mt-1.5 w-48 space-y-1 rounded-xl border border-slate-200 bg-white p-2.5 shadow-xl">
+        <p class="pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Visible Columns</p>
+        <template x-for="[k, lbl] in colDefs" :key="k">
+          <label class="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-slate-50">
+            <input type="checkbox" x-model="cols[k]" @change="saveCols()" class="h-3.5 w-3.5 rounded text-brand-600">
+            <span x-text="lbl" class="text-xs text-slate-700"></span>
+          </label>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+      <div class="rounded-xl border px-4 py-2.5 text-xs font-semibold {% if m.tags == 'error' %}border-red-200 bg-red-50 text-red-700{% else %}border-emerald-200 bg-emerald-50 text-emerald-800{% endif %}">{{ m }}</div>
+    {% endfor %}
+  {% endif %}
+  {% if batch_msg %}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">{{ batch_msg }}</div>
+  {% endif %}
+  {% if batch_error %}
+    <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">{{ batch_error }}</div>
+  {% endif %}
+
+  <!-- Main 2-Column Workspace: Category Tree + Product Table -->
+  <div class="grid gap-5 lg:grid-cols-12">
+
+    <!-- Left Category / Group Sidebar -->
+    <aside class="lg:col-span-3 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm self-start">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-900">Groups / Categories</h2>
+        {% if can_manage %}
+          <button type="button" @click="openCatModal(null)" class="rounded-lg bg-brand-50 px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100">+ Group</button>
+        {% endif %}
+      </div>
+
+      <input type="search" x-model="catSearch" placeholder="Search groups..."
+             class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:border-brand-500 focus:bg-white focus:outline-none">
+
+      <div class="space-y-1 text-xs">
+        <a href="?tab={{ tab }}&view={{ view_mode }}&per_page={{ per_page }}"
+           class="flex items-center justify-between rounded-xl px-2.5 py-2 font-semibold {% if not filters.category %}bg-brand-600 text-white{% else %}text-slate-700 hover:bg-slate-50{% endif %}">
+          <span>All Products</span>
+          <span class="rounded-full px-2 py-0.5 text-[10px] {% if not filters.category %}bg-white/20 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">{{ total_products_count }}</span>
+        </a>
+        <a href="?tab={{ tab }}&view={{ view_mode }}&category=none&per_page={{ per_page }}"
+           class="flex items-center justify-between rounded-xl px-2.5 py-1.5 {% if filters.category == 'none' %}bg-brand-50 font-bold text-brand-700{% else %}text-slate-600 hover:bg-slate-50{% endif %}">
+          <span>Uncategorized</span>
+        </a>
+      </div>
+
+      <div class="max-h-[420px] space-y-1 overflow-y-auto pt-1 text-xs" @dragover.prevent>
+        <template x-for="node in visibleCats()" :key="node.id">
+          <div class="group rounded-xl transition"
+               :style="`padding-left: ${node.depth * 14}px`"
+               draggable="{% if can_manage %}true{% else %}false{% endif %}"
+               @dragstart="dragCatId = node.id"
+               @drop.prevent="dropCat(node.id)">
+            <div class="flex items-center justify-between rounded-xl px-2 py-1.5 hover:bg-slate-50"
+                 :class="String(node.id) === '{{ filters.category }}' ? 'bg-brand-50 font-bold text-brand-700' : 'text-slate-700'">
+              <div class="flex min-w-0 items-center gap-1.5">
+                <button type="button" x-show="node.hasChildren" @click="toggleExpand(node.id)" class="text-slate-400 hover:text-slate-700">
+                  <span x-text="expanded[node.id] === false ? '▸' : '▾'"></span>
+                </button>
+                <span x-show="!node.hasChildren" class="w-2.5 text-slate-300">·</span>
+                <a :href="`?tab={{ tab }}&view={{ view_mode }}&category=${node.id}&per_page={{ per_page }}`"
+                   class="truncate" x-text="node.name"></a>
+                <span x-show="node.is_hidden" class="rounded bg-slate-200 px-1 text-[9px] text-slate-600">Hidden</span>
+              </div>
+              <div class="flex items-center gap-1">
+                {% if can_manage %}
+                  <button type="button" @click="openCatModal(node)" title="Edit"
+                          class="hidden rounded px-1 text-[10px] text-slate-400 hover:bg-slate-200 hover:text-slate-700 group-hover:inline">Edit</button>
+                  <button type="button" @click="toggleCatHidden(node.id)" title="Hide/Show"
+                          class="hidden rounded px-1 text-[10px] text-slate-400 hover:bg-slate-200 hover:text-slate-700 group-hover:inline"
+                          x-text="node.is_hidden ? 'Show' : 'Hide'"></button>
+                {% endif %}
+                <span class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500" x-text="node.total_count"></span>
+              </div>
+            </div>
+          </div>
+        </template>
+        <p x-show="!visibleCats().length" class="py-3 text-center text-[11px] text-slate-400">No groups found.</p>
+      </div>
+    </aside>
+
+    <!-- Right Workspace: Filters, Batch Bar & Table -->
+    <div class="lg:col-span-9 space-y-4">
+
+      <!-- Search + Status Tabs + Advanced Filter Toggle -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-1.5 text-xs font-semibold">
+            <a href="?tab=all&view={{ view_mode }}&per_page={{ per_page }}" class="rounded-full px-3.5 py-1.5 {% if tab == 'all' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">All</a>
+            <a href="?tab=low&view={{ view_mode }}&per_page={{ per_page }}" class="rounded-full px-3.5 py-1.5 {% if tab == 'low' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">Low stock</a>
+            <a href="?tab=out&view={{ view_mode }}&per_page={{ per_page }}" class="rounded-full px-3.5 py-1.5 {% if tab == 'out' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">Out of stock</a>
+            <a href="?tab=inactive&view={{ view_mode }}&per_page={{ per_page }}" class="rounded-full px-3.5 py-1.5 {% if tab == 'inactive' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">Inactive</a>
+            <a href="?tab=trash&view={{ view_mode }}&per_page={{ per_page }}" class="rounded-full px-3.5 py-1.5 {% if tab == 'trash' %}bg-rose-600 text-white{% else %}bg-rose-50 text-rose-700 hover:bg-rose-100{% endif %}">Trash ({{ trash_count }})</a>
+          </div>
+
+          <form method="get" class="flex flex-1 max-w-md gap-2">
+            <input type="hidden" name="tab" value="{{ tab }}">
+            <input type="hidden" name="view" value="{{ view_mode }}">
+            <input type="hidden" name="per_page" value="{{ per_page }}">
+            {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
+            <input type="search" name="q" value="{{ q }}" placeholder="Scan barcode or search name, SKU, HSN..."
+                   hx-get="{% url 'products' %}?tab={{ tab|urlencode }}&view={{ view_mode }}&per_page={{ per_page }}&category={{ filters.category|urlencode }}"
+                   hx-trigger="input changed delay:300ms, search" hx-target="#cards"
+                   class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs focus:border-brand-500 focus:bg-white focus:outline-none">
+            <button type="submit" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold hover:bg-slate-50">Search</button>
+            <button type="button" @click="showAdv = !showAdv"
+                    class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+              Filters
+            </button>
+          </form>
+        </div>
+
+        <!-- Expandable Filter & Sort Bar -->
+        <form x-show="showAdv" x-cloak method="get" class="grid gap-2.5 border-t border-slate-100 pt-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
+          <input type="hidden" name="tab" value="{{ tab }}">
+          <input type="hidden" name="view" value="{{ view_mode }}">
+          <input type="hidden" name="q" value="{{ q }}">
+
+          <select name="category" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+            <option value="">All Categories</option>
+            <option value="none" {% if filters.category == 'none' %}selected{% endif %}>Uncategorized</option>
+            {% for c in flat_cats %}
+              <option value="{{ c.id }}" {% if filters.category == c.id|stringformat:'s' %}selected{% endif %}>{{ c.indent }}{{ c.name }}</option>
+            {% endfor %}
+          </select>
+
+          <select name="brand" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+            <option value="">All Brands</option>
+            {% for b in brands %}<option value="{{ b.name }}" {% if filters.brand|lower == b.name|lower %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+          </select>
+
+          <select name="gst" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+            <option value="">All GST Rates</option>
+            {% for g in gst_rates_list %}<option value="{{ g }}" {% if filters.gst == g %}selected{% endif %}>{{ g }}% GST</option>{% endfor %}
+          </select>
+
+          {% if entitlements.features.advanced_filters %}
+            <select name="supplier" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+              <option value="">All Suppliers</option>
+              {% for s in suppliers %}<option value="{{ s.pk }}" {% if filters.supplier == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select>
+            <select name="ptype" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+              <option value="">All Types</option>
+              {% for k, lbl in product_types %}<option value="{{ k }}" {% if filters.ptype == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+            </select>
+            <select name="stock_status" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+              <option value="">Any Stock</option>
+              <option value="in" {% if filters.stock_status == 'in' %}selected{% endif %}>In Stock</option>
+              <option value="low" {% if filters.stock_status == 'low' %}selected{% endif %}>Low Stock</option>
+              <option value="out" {% if filters.stock_status == 'out' %}selected{% endif %}>Out of Stock</option>
+            </select>
+            <input type="number" step="0.01" name="min_price" value="{{ filters.min_price }}" placeholder="Min Price ₹" class="rounded-xl border border-slate-200 px-2.5 py-2">
+            <input type="number" step="0.01" name="max_price" value="{{ filters.max_price }}" placeholder="Max Price ₹" class="rounded-xl border border-slate-200 px-2.5 py-2">
+          {% endif %}
+
+          <select name="sort" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+            <option value="name" {% if filters.sort == 'name' %}selected{% endif %}>Sort: Name A–Z</option>
+            <option value="-name" {% if filters.sort == '-name' %}selected{% endif %}>Sort: Name Z–A</option>
+            <option value="sell_price" {% if filters.sort == 'sell_price' %}selected{% endif %}>Sort: Price Low–High</option>
+            <option value="-sell_price" {% if filters.sort == '-sell_price' %}selected{% endif %}>Sort: Price High–Low</option>
+            <option value="stock" {% if filters.sort == 'stock' %}selected{% endif %}>Sort: Stock Low–High</option>
+            <option value="-stock" {% if filters.sort == '-stock' %}selected{% endif %}>Sort: Stock High–Low</option>
+            <option value="-created_at" {% if filters.sort == '-created_at' %}selected{% endif %}>Sort: Newest First</option>
+          </select>
+
+          <select name="per_page" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+            <option value="25" {% if per_page == 25 %}selected{% endif %}>25 / page</option>
+            <option value="50" {% if per_page == 50 %}selected{% endif %}>50 / page</option>
+            <option value="100" {% if per_page == 100 %}selected{% endif %}>100 / page</option>
+            <option value="200" {% if per_page == 200 %}selected{% endif %}>200 / page</option>
+          </select>
+
+          <div class="flex items-center gap-2">
+            <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700">Apply</button>
+            <a href="{% url 'products' %}" class="rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-600 hover:bg-slate-50">Reset</a>
+          </div>
+        </form>
+      </div>
+
+      <!-- Batch Action Form + Product Table -->
+      <form id="batch-form" method="post" action="{% url 'product_batch_action' %}" class="space-y-4">
+        {% csrf_token %}
+        {% if can_manage %}
+          <div x-show="selectedIds.length" x-cloak
+               class="flex flex-wrap items-center gap-2.5 rounded-2xl border border-brand-200 bg-brand-50/70 px-4 py-3 text-xs">
+            <span class="font-bold text-brand-700"><span x-text="selectedIds.length"></span> selected</span>
+            <select name="batch_action" x-model="batchAction" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold">
+              <option value="set_category">Set Category</option>
+              <option value="set_brand">Set Brand</option>
+              <option value="set_gst">Set GST Rate %</option>
+              <option value="set_hsn">Set HSN Code</option>
+              <option value="adjust_price">Update Selling Price</option>
+              {% if entitlements.features.product_bulk_ops %}
+                <option value="set_discount">Set Discount %</option>
+                <option value="adjust_stock">Bulk Stock Adjustment</option>
+              {% endif %}
+              <option value="activate">Activate Selected</option>
+              <option value="deactivate">Deactivate Selected</option>
+              {% if user_perms.product_delete %}
+                <option value="soft_delete">Move to Trash</option>
+                <option value="restore">Restore from Trash</option>
+              {% endif %}
+              {% if user_perms.product_purge and entitlements.features.product_purge %}
+                <option value="purge">Permanently Purge</option>
+              {% endif %}
+            </select>
+
+            <template x-if="batchAction === 'set_category'">
+              <select name="category_id" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                <option value="">— No Category —</option>
+                {% for c in flat_cats %}<option value="{{ c.id }}">{{ c.indent }}{{ c.name }}</option>{% endfor %}
+              </select>
+            </template>
+            <template x-if="batchAction === 'set_brand'">
+              <input type="text" name="brand_name" list="batch-brand-list" placeholder="Enter brand name..." class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            </template>
+            <template x-if="batchAction === 'set_gst'">
+              <input type="number" name="gst_rate" step="0.01" min="0" max="100" required placeholder="e.g. 18" class="w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            </template>
+            <template x-if="batchAction === 'set_hsn'">
+              <input type="text" name="hsn_code" maxlength="20" required placeholder="e.g. 390730" class="w-36 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono">
+            </template>
+            <template x-if="batchAction === 'set_discount'">
+              <input type="number" name="discount_pct" step="0.01" min="0" max="100" required placeholder="Disc %" class="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            </template>
+            <template x-if="batchAction === 'adjust_price'">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <select name="price_mode" x-model="priceMode" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+                  <option value="fixed">Set Fixed Price ₹</option>
+                  <option value="pct_up">Increase by %</option>
+                  <option value="pct_down">Decrease by %</option>
+                </select>
+                <input type="number" name="price_value" step="0.01" min="0" required placeholder="Value" class="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+              </div>
+            </template>
+            <template x-if="batchAction === 'adjust_stock'">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <select name="stock_mode" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+                  <option value="add">Add (+)</option>
+                  <option value="subtract">Subtract (-)</option>
+                  <option value="set">Set Exact Qty</option>
+                </select>
+                <input type="number" name="stock_qty" step="0.01" required placeholder="Qty" class="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                <input type="text" name="stock_note" placeholder="Reason note" class="w-40 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+              </div>
+            </template>
+
+            <button type="button" @click="previewBatch()" class="rounded-lg border border-brand-300 bg-white px-3 py-1.5 font-semibold text-brand-700 hover:bg-brand-50">
+              Preview
+            </button>
+            <button type="submit" class="rounded-lg bg-brand-600 px-3.5 py-1.5 font-semibold text-white hover:bg-brand-700">
+              Apply Batch
+            </button>
+            <button type="button" @click="toggleAll(false)" class="text-slate-500 hover:underline">Clear</button>
+          </div>
+          <datalist id="batch-brand-list">
+            {% for b in brands %}<option value="{{ b.name }}">{% endfor %}
+          </datalist>
+        {% endif %}
+
+        <div id="cards">{% include "catalog/_cards.html" %}</div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Category Save Modal -->
+  <div x-show="catModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="catModal.open=false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+      <h3 class="text-lg font-bold" x-text="catModal.id ? 'Edit Group / Category' : 'New Group / Category'"></h3>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-600">Group Name</label>
+          <input type="text" x-model="catModal.name" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600">Parent Group (Optional)</label>
+          <select x-model="catModal.parent_id" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+            <option value="">— Top Level —</option>
+            {% for c in flat_cats %}
+              <option value="{{ c.id }}">{{ c.indent }}{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600">Description</label>
+          <input type="text" x-model="catModal.description" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+        </div>
+        <label class="flex items-center gap-2 font-semibold text-slate-700">
+          <input type="checkbox" x-model="catModal.is_hidden" class="h-4 w-4 rounded text-brand-600"> Hide category from default tree
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" @click="catModal.open=false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold">Cancel</button>
+        <button type="button" @click="submitCatModal()" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Save Group</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Preview Modal -->
+  <div x-show="previewModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="previewModal.open=false" class="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold" x-text="previewModal.title"></h3>
+        <button type="button" @click="previewModal.open=false" class="text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+      <div class="max-h-72 overflow-y-auto rounded-xl border border-slate-200">
+        <table class="min-w-full divide-y divide-slate-200 text-xs">
+          <thead class="bg-slate-50 font-semibold text-slate-500">
+            <tr><th class="px-3 py-2 text-left">Product</th><th class="px-3 py-2">SKU</th><th class="px-3 py-2">Before</th><th class="px-3 py-2">After</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <template x-for="r in previewModal.rows" :key="r.sku + r.name">
+              <tr>
+                <td class="px-3 py-2 font-medium text-slate-800" x-text="r.name"></td>
+                <td class="px-3 py-2 font-mono text-slate-500" x-text="r.sku"></td>
+                <td class="px-3 py-2 text-slate-500" x-text="r.before"></td>
+                <td class="px-3 py-2 font-semibold text-brand-700" x-text="r.after"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="previewModal.open=false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold">Cancel</button>
+        <button type="button" @click="document.getElementById('batch-form').submit()" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Confirm &amp; Execute</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Merge Products Modal -->
+  <div x-show="mergeModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="mergeModal.open=false" class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+      <h3 class="text-lg font-bold">Merge Duplicate Products</h3>
+      <p class="text-xs text-slate-500">All historical sales, purchases, returns, transfers, and stock movements from the selected products will be safely merged into the primary product below.</p>
+      <div class="space-y-2 text-xs">
+        <label class="block font-semibold text-slate-600">Select Primary (Target) Product ID to Keep</label>
+        <select x-model="mergeModal.targetId" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+          <template x-for="id in selectedIds" :key="id">
+            <option :value="id" x-text="'Product ID #' + id"></option>
+          </template>
+        </select>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="mergeModal.open=false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold">Cancel</button>
+        <button type="button" @click="executeMerge()" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Merge Products</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Column Picker Modal -->
+  <div x-show="exportModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="exportModal.open=false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+      <h3 class="text-lg font-bold" x-text="`Export Products (${exportModal.fmt.toUpperCase()})`"></h3>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-600">Export Scope</label>
+          <select x-model="exportModal.scope" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2">
+            <option value="filtered">Current Filtered Results</option>
+            <option value="selected" x-show="selectedIds.length">Selected Products Only</option>
+            <option value="all">All Active Products</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Columns to Include</label>
+          <div class="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto rounded-xl border border-slate-100 p-2">
+            {% for ck, clbl in export_columns %}
+              <label class="flex items-center gap-2"><input type="checkbox" value="{{ ck }}" x-model="exportModal.cols" class="h-3.5 w-3.5 rounded text-brand-600"> <span>{{ clbl }}</span></label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="exportModal.open=false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold">Cancel</button>
+        <a :href="buildExportUrl()" @click="exportModal.open=false" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">Download File</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div x-show="toast.msg" x-cloak
+       class="rounded-xl border px-4 py-2.5 text-xs font-semibold"
+       :class="toast.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'"
+       x-text="toast.msg"></div>
+
+  <!-- Upgrade Prompt Modal -->
+  <div x-show="upgradeModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="upgradeModal.open=false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+      <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+        <i data-lucide="crown" class="h-6 w-6"></i>
+      </div>
+      <div>
+        <h3 class="text-lg font-bold text-slate-900" x-text="upgradeModal.feature"></h3>
+        <p class="mt-1 text-xs text-slate-500">This capability requires the <strong x-text="upgradeModal.plan"></strong> tier or higher.</p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="upgradeModal.open=false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold">Close</button>
+        <a href="{% url 'settings_section' 'billing' %}" class="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700">View Plans →</a>
+      </div>
+    </div>
+  </div>
+  <!-- Custom Confirmation Modal -->
+  <div x-show="confirmModal.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div @click.outside="confirmModal.open=false" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+      <h3 class="text-lg font-bold text-slate-900" x-text="confirmModal.title"></h3>
+      <p class="text-xs text-slate-600" x-text="confirmModal.body"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="confirmModal.open=false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold">Cancel</button>
+        <button type="button" @click="confirmModal.open=false; confirmModal.onConfirm()" class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700">Confirm</button>
+      </div>
+    </div>
+  </div>
 </div>
+<script>
+const CAT_TREE = {{ cat_tree_json|safe }};
+function inventoryPage() {
+  const defaultCols = { image: true, sku: true, barcode: true, category: true, brand: false, cost: false, price: true, mrp: true, stock: true, gst: true, status: true };
+  let savedCols = {};
+  try { savedCols = JSON.parse(localStorage.getItem("ahpos_prod_cols_v1") || "{}"); } catch {}
+  return {
+    selectedIds: [],
+    batchAction: "set_category",
+    priceMode: "fixed",
+    showAdv: {% if filters.brand or filters.supplier or filters.ptype or filters.gst or filters.min_price or filters.max_price or filters.sort != 'name' %}true{% else %}false{% endif %},
+    catSearch: "",
+    expanded: {},
+    dragCatId: null,
+    cols: { ...defaultCols, ...savedCols },
+    colDefs: [["image","Image"],["sku","SKU"],["barcode","Barcode"],["category","Category"],["brand","Brand"],["cost","Purchase Price"],["price","Selling Price"],["mrp","MRP"],["stock","Stock"],["gst","GST %"],["status","Status"]],
+    catModal: { open: false, id: null, name: "", parent_id: "", description: "", is_hidden: false },
+    previewModal: { open: false, title: "", rows: [] },
+    mergeModal: { open: false, targetId: "" },
+    exportModal: { open: false, fmt: "csv", scope: "filtered", cols: {{ default_export_cols|safe }} },
+    upgradeModal: { open: false, feature: "", plan: "" },
+    confirmModal: { open: false, title: "", body: "", onConfirm: () => {} },
+    toast: { ok: true, msg: "" },
+    notify(msg, ok = true) { this.toast = { ok, msg }; setTimeout(() => { if (this.toast.msg === msg) this.toast.msg = ""; }, 4000); },
+
+    saveCols() { localStorage.setItem("ahpos_prod_cols_v1", JSON.stringify(this.cols)); },
+    toggleAll(checked) {
+      const boxes = document.querySelectorAll('input[name="product_ids"]');
+      this.selectedIds = [];
+      boxes.forEach(b => { b.checked = checked; if (checked) this.selectedIds.push(b.value); });
+    },
+    toggleExpand(id) { this.expanded[id] = this.expanded[id] === false ? true : false; },
+    visibleCats() {
+      const out = [];
+      const q = this.catSearch.trim().toLowerCase();
+      const walk = (nodes, depth) => {
+        for (const n of nodes) {
+          const match = !q || n.name.toLowerCase().includes(q);
+          const hasChildren = (n.children || []).length > 0;
+          if (match || hasChildren) out.push({ ...n, depth, hasChildren });
+          if (hasChildren && (q || this.expanded[n.id] !== false)) walk(n.children, depth + 1);
+        }
+      };
+      walk(CAT_TREE, 0);
+      return out;
+    },
+    openCatModal(node) {
+      if (node) {
+        this.catModal = { open: true, id: node.id, name: node.name, parent_id: node.parent_id ? String(node.parent_id) : "", description: node.description || "", is_hidden: !!node.is_hidden };
+      } else {
+        this.catModal = { open: true, id: null, name: "", parent_id: "{{ filters.category }}".match(/^\d+$/) ? "{{ filters.category }}" : "", description: "", is_hidden: false };
+      }
+    },
+    async submitCatModal() {
+      const fd = new FormData();
+      if (this.catModal.id) fd.append("id", this.catModal.id);
+      fd.append("name", this.catModal.name);
+      fd.append("parent_id", this.catModal.parent_id || "");
+      fd.append("description", this.catModal.description || "");
+      if (this.catModal.is_hidden) fd.append("is_hidden", "1");
+      const r = await fetch("{% url 'category_save' %}", { method: "POST", headers: { "X-CSRFToken": "{{ csrf_token }}" }, body: fd });
+      const d = await r.json();
+      if (!r.ok) { this.notify(d.error || "Could not save group.", false); return; }
+      window.location.reload();
+    },
+    editSelectedCat() {
+      const curId = "{{ filters.category }}";
+      if (!curId.match(/^\d+$/)) { this.notify("Select a category group from the sidebar first.", false); return; }
+      const found = this.visibleCats().find(c => String(c.id) === curId);
+      if (found) this.openCatModal(found);
+    },
+    deleteSelectedCat() {
+      const curId = "{{ filters.category }}";
+      if (!curId.match(/^\d+$/)) { this.notify("Select a category group from the sidebar first.", false); return; }
+      this.confirmModal = {
+        open: true,
+        title: "Delete Group",
+        body: "Delete the selected group? Groups containing products or subgroups are protected.",
+        onConfirm: async () => {
+          const r = await fetch(`/products/category/${curId}/delete/`, { method: "POST", headers: { "X-CSRFToken": "{{ csrf_token }}" } });
+          const d = await r.json();
+          if (!r.ok) { this.notify(d.error || "Cannot delete group.", false); return; }
+          window.location.href = "{% url 'products' %}";
+        },
+      };
+    },
+    async toggleCatHidden(id) {
+      await fetch(`/products/category/${id}/toggle-hidden/`, { method: "POST", headers: { "X-CSRFToken": "{{ csrf_token }}" } });
+      window.location.reload();
+    },
+    async dropCat(targetId) {
+      if (!this.dragCatId || this.dragCatId === targetId) return;
+      const flat = this.visibleCats();
+      const srcIdx = flat.findIndex(x => x.id === this.dragCatId);
+      const tgtIdx = flat.findIndex(x => x.id === targetId);
+      if (srcIdx < 0 || tgtIdx < 0) return;
+      const [moved] = flat.splice(srcIdx, 1);
+      flat.splice(tgtIdx, 0, moved);
+      const items = flat.map((c, idx) => ({ id: c.id, parent_id: c.parent_id, sort_order: idx }));
+      const r = await fetch("{% url 'category_reorder' %}", {
+        method: "POST",
+        headers: { "X-CSRFToken": "{{ csrf_token }}", "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      if (r.ok) window.location.reload();
+    },
+    async toggleActive(pk, ev) {
+      const r = await fetch(`/products/${pk}/toggle-active/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": "{{ csrf_token }}", "X-Requested-With": "XMLHttpRequest" },
+      });
+      if (r.ok) window.location.reload();
+    },
+    editFirstSelected() {
+      if (!this.selectedIds.length) { this.notify("Select a product first.", false); return; }
+      window.location.href = `/products/${this.selectedIds[0]}/edit/`;
+    },
+    async previewBatch() {
+      const form = document.getElementById("batch-form");
+      const fd = new FormData(form);
+      fd.append("preview", "1");
+      const r = await fetch(form.action, { method: "POST", headers: { "X-CSRFToken": "{{ csrf_token }}", "X-Requested-With": "XMLHttpRequest" }, body: fd });
+      const d = await r.json();
+      if (!r.ok) { this.notify(d.error || "Cannot preview.", false); return; }
+      this.previewModal = { open: true, title: d.action_label || "Preview Changes", rows: d.preview || [] };
+    },
+    confirmBatch(action, msg) {
+      if (!this.selectedIds.length) { this.notify("Select at least one product first.", false); return; }
+      this.batchAction = action;
+      this.$nextTick(() => this.previewBatch());
+    },
+    openMergeModal() {
+      if (this.selectedIds.length < 2) { this.notify("Select at least 2 products to merge.", false); return; }
+      this.mergeModal = { open: true, targetId: String(this.selectedIds[0]) };
+    },
+    async executeMerge() {
+      const r = await fetch("{% url 'product_merge' %}", {
+        method: "POST",
+        headers: { "X-CSRFToken": "{{ csrf_token }}", "Content-Type": "application/json" },
+        body: JSON.stringify({ target_id: this.mergeModal.targetId, source_ids: this.selectedIds }),
+      });
+      const d = await r.json();
+      if (!r.ok) { this.notify(d.error || "Merge failed.", false); return; }
+      window.location.reload();
+    },
+    printUrl(scope) {
+      const p = new URLSearchParams(window.location.search);
+      p.set("scope", scope);
+      if (scope === "selected" && this.selectedIds.length) p.set("ids", this.selectedIds.join(","));
+      return "{% url 'product_print' %}?" + p.toString();
+    },
+    priceTagsUrl() {
+      return this.selectedIds.length ? `{% url 'barcode_labels' %}?ids=${this.selectedIds.join(",")}` : "{% url 'barcode_labels' %}";
+    },
+    openExportModal(fmt) {
+      this.exportModal.fmt = fmt;
+      this.exportModal.scope = this.selectedIds.length ? "selected" : "filtered";
+      this.exportModal.open = true;
+    },
+    buildExportUrl() {
+      const p = new URLSearchParams(window.location.search);
+      p.set("format", this.exportModal.fmt);
+      p.set("scope", this.exportModal.scope);
+      if (this.exportModal.scope === "selected" && this.selectedIds.length) p.set("ids", this.selectedIds.join(","));
+      p.delete("cols");
+      for (const c of this.exportModal.cols) p.append("cols", c);
+      return "{% url 'product_export' %}?" + p.toString();
+    },
+    showUpgrade(feature, plan) {
+      this.upgradeModal = { open: true, feature, plan };
+    },
+  };
+}
+</script>
 {% endblock %}

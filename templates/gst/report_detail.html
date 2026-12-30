@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · GST Reports{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">{{ title }}</h1>
+      <p class="text-sm text-slate-500">{{ desc }}</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs">
+      <a href="{% url 'gst:reports' %}" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-semibold text-slate-700">← All Reports</a>
+      <a href="?range={{ preset }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&export=csv" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-semibold text-slate-700">Export CSV</a>
+      <a href="?range={{ preset }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&export=xlsx" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-semibold text-slate-700">Export Excel (.xlsx)</a>
+      <a href="?range={{ preset }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&export=pdf" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-semibold text-slate-700">Export PDF</a>
+      {% if data.portal_json %}
+        <a href="?range={{ preset }}&from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}&export=json" class="rounded-xl bg-slate-900 px-3.5 py-2 font-semibold text-white">Portal JSON Prep</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% include "gst/_nav.html" %}
+
+  <form method="get" class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
+    <a href="?range=today" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'today' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Today</a>
+    <a href="?range=week" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'week' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">This Week</a>
+    <a href="?range=month" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'month' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">This Month</a>
+    <a href="?range=prev_month" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'prev_month' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Prev Month</a>
+    <a href="?range=fy" class="rounded-xl px-3 py-1.5 font-semibold {% if preset == 'fy' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">FY</a>
+    <input type="hidden" name="range" value="custom">
+    <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" class="rounded-xl border border-slate-200 px-3 py-1.5">
+    <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" class="rounded-xl border border-slate-200 px-3 py-1.5">
+    <button class="rounded-xl bg-brand-600 px-4 py-1.5 font-semibold text-white">Apply</button>
+  </form>
+
+  {% if data.summary %}
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {% for lbl, val in data.summary %}
+        <div class="rounded-2xl border border-slate-200 bg-white p-4">
+          <p class="text-xs text-slate-500">{{ lbl }}</p>
+          <p class="mt-1 text-xl font-bold text-slate-900">{{ val }}</p>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 font-semibold uppercase text-slate-500">
+          <tr>{% for col in data.columns %}<th class="px-4 py-3">{{ col }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for row in data.rows %}
+            <tr class="hover:bg-slate-50">{% for cell in row %}<td class="px-4 py-3 text-slate-800">{{ cell }}</td>{% endfor %}</tr>
+          {% empty %}
+            <tr><td colspan="{{ data.columns|length }}" class="px-4 py-8 text-center text-slate-500">No transactions found in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if data.note %}
+      <div class="border-t border-slate-100 bg-slate-50 px-5 py-3 text-xs text-slate-600">{{ data.note }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

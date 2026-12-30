@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}GST Settings · AH POS{% endblock %}
+{% block content %}
+<div class="space-y-6" x-data="{ gstinCheck: '', checkMsg: '', checkOk: null, async verifyFmt() { if(!this.gstinCheck) return; const r = await fetch('{% url 'gst:validate_gstin' %}?gstin=' + encodeURIComponent(this.gstinCheck)); const d = await r.json(); this.checkOk = d.valid; this.checkMsg = d.valid ? ('Valid Format · State: ' + d.state_code + ' (' + d.state_name + ') · PAN: ' + d.pan + ' · ' + d.note) : d.error; } }">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">GST Business &amp; Store Settings</h1>
+    <p class="text-sm text-slate-500">Configure GST registration details, place of supply, invoice defaults, and multiple GSTIN registrations.</p>
+  </div>
+
+  {% include "gst/_nav.html" %}
+
+  <!-- Offline GSTIN Format & Checksum Validator -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-5">
+    <h2 class="text-sm font-bold text-slate-900">GSTIN Format &amp; Checksum Validator (Offline)</h2>
+    <p class="mt-0.5 text-xs text-slate-500">Validates 15-character structure, state code, and Mod-36 checksum locally. Does not query the GSTN portal for live registration status.</p>
+    <div class="mt-3 flex flex-wrap gap-2">
+      <input type="text" x-model="gstinCheck" placeholder="e.g. 24AABCU9603R1ZM" maxlength="15" class="pos-input max-w-xs font-mono uppercase">
+      <button type="button" @click="verifyFmt()" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white">Validate Format</button>
+    </div>
+    <p x-show="checkMsg" x-cloak class="mt-2 text-xs font-medium" :class="checkOk ? 'text-emerald-700' : 'text-rose-700'" x-text="checkMsg"></p>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <form method="post" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
+      {% csrf_token %}
+      <input type="hidden" name="form_kind" value="store_tax">
+      <h2 class="border-b border-slate-100 pb-3 text-base font-bold text-slate-900">Store Tax Configuration ({{ store.name }})</h2>
+      <div class="grid gap-3 sm:grid-cols-2 text-sm">
+        {% for field in tax_form %}
+          <div class="{% if field.name == 'legal_name' or field.name == 'trade_name' %}sm:col-span-2{% endif %}">
+            <label class="mb-1 block text-xs font-semibold text-slate-600">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<p class="mt-1 text-xs text-rose-600">{{ field.errors.0 }}</p>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <div class="flex justify-end pt-2">
+        <button type="submit" class="rounded-xl bg-brand-600 px-5 py-2 text-xs font-semibold text-white hover:bg-brand-700">Save Store GST Settings</button>
+      </div>
+    </form>
+
+    <div class="space-y-5">
+      <form method="post" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
+        {% csrf_token %}
+        <input type="hidden" name="form_kind" value="add_registration">
+        <h2 class="border-b border-slate-100 pb-3 text-base font-bold text-slate-900">Add GST Registration</h2>
+        <div class="grid gap-3 sm:grid-cols-2 text-sm">
+          {% for field in reg_form %}
+            <div class="{% if field.name == 'registered_address' or field.name == 'legal_name' %}sm:col-span-2{% endif %}">
+              <label class="mb-1 block text-xs font-semibold text-slate-600">{{ field.label }}</label>
+              {{ field }}
+              {% if field.errors %}<p class="mt-1 text-xs text-rose-600">{{ field.errors.0 }}</p>{% endif %}
+            </div>
+          {% endfor %}
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-600">Scope</label>
+            <select name="scope" class="pos-input">
+              <option value="branch">Current Branch ({{ store.name }})</option>
+              <option value="shop">All Business Branches</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end pt-2">
+          <button type="submit" class="rounded-xl bg-slate-900 px-5 py-2 text-xs font-semibold text-white">Add Registration</button>
+        </div>
+      </form>
+
+      <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div class="border-b border-slate-100 px-5 py-3.5"><h3 class="text-sm font-bold text-slate-900">Configured Registrations</h3></div>
+        <div class="divide-y divide-slate-100">
+          {% for r in registrations %}
+            <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+              <div>
+                <p class="font-bold text-slate-900">{{ r.trade_name|default:r.legal_name }} {% if r.is_default %}<span class="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] text-brand-700">Default</span>{% endif %}</p>
+                <p class="font-mono text-slate-500">{{ r.gstin|default:"Unregistered" }} · {{ r.get_registration_type_display }} · State {{ r.state_code|default:"—" }}</p>
+              </div>
+              <form method="post" action="{% url 'gst:registration_toggle' r.pk %}" class="flex gap-2">
+                {% csrf_token %}
+                {% if not r.is_default %}
+                  <button type="submit" name="action" value="make_default" class="text-brand-600 font-semibold hover:underline">Set Default</button>
+                {% endif %}
+                <button type="submit" name="action" value="toggle" class="text-slate-500 hover:underline">{% if r.is_active %}Deactivate{% else %}Activate{% endif %}</button>
+              </form>
+            </div>
+          {% empty %}
+            <p class="px-5 py-6 text-center text-xs text-slate-500">No separate GST registrations added yet (using branch GSTIN).</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
