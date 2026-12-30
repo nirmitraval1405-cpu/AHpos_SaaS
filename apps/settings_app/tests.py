@@ -148,6 +148,77 @@ class SettingsModuleTests(TestCase):
             400,
         )
 
+        from apps.core.i18n import MAIN_LANGUAGES, SUPPORTED_LANGUAGES
+
+        main_codes = [c for c, _ in MAIN_LANGUAGES]
+        for sub in ("en-gb", "en-au", "es-ar", "pt-br", "ar-dz"):
+            self.assertNotIn(sub, main_codes)
+        main_names = [lbl.split(" (")[0].lower() for _, lbl in MAIN_LANGUAGES]
+        self.assertEqual(main_names, sorted(main_names))
+        all_names = [lbl.split(" (")[0].lower() for _, lbl in SUPPORTED_LANGUAGES]
+        self.assertEqual(all_names, sorted(all_names))
+
+        # Superadmin grants All World Languages ("*") to self.shop
+        self.client.force_login(superadmin)
+        grant_all = self.client.post(
+            reverse("platform:tenant_language_access", args=[self.shop.pk]),
+            {"allow_all_languages": "1", "active_language": "th"},
+        )
+        self.assertEqual(grant_all.status_code, 302)
+        self.shop.settings.refresh_from_db()
+        self.assertTrue(self.shop.settings.is_all_languages_enabled())
+        self.assertIn("th", self.shop.settings.get_allowed_language_codes())
+        self.assertIn("ko", self.shop.settings.get_allowed_language_codes())
+
+        # Owner can switch to any world language (e.g., Thai or Korean), while other_shop remains restricted
+        self.client.force_login(self.owner)
+        ko_res = self.client.post(reverse("settings_save_general"), {
+            "language": "ko",
+            "time_zone": "Asia/Seoul",
+            "date_format": "d M Y",
+            "currency_code": "USD",
+            "number_format": "en-US",
+            "default_landing_page": "dashboard",
+            "theme": "light",
+        })
+        self.assertEqual(ko_res.status_code, 200)
+        ko_page = self.client.get(reverse("settings"))
+        self.assertContains(ko_page, '<html lang="ko" dir="ltr"')
+        self.assertContains(ko_page, "대시보드")
+
+        pl_res = self.client.post(reverse("settings_save_general"), {
+            "language": "pl",
+            "time_zone": "Europe/Warsaw",
+            "date_format": "d M Y",
+            "currency_code": "EUR",
+            "number_format": "en-US",
+            "default_landing_page": "dashboard",
+            "theme": "light",
+        })
+        self.assertEqual(pl_res.status_code, 200)
+        self.assertTrue(pl_res.json().get("language_changed"))
+        pl_page = self.client.get(reverse("settings"))
+        self.assertContains(pl_page, '<html lang="pl" dir="ltr"')
+        self.assertContains(pl_page, "Panel główny")
+        self.assertContains(pl_page, "Ustawienia ogólne")
+        pl_pos = self.client.get(reverse("pos"))
+        self.assertContains(pl_pos, '<html lang="pl" dir="ltr"')
+        self.assertContains(pl_pos, "Płatność (F9)")
+
+        self.client.force_login(self.other_owner)
+        self.assertEqual(
+            self.client.post(reverse("settings_save_general"), {
+                "language": "ko",
+                "time_zone": "Asia/Kolkata",
+                "date_format": "d M Y",
+                "currency_code": "INR",
+                "number_format": "en-IN",
+                "default_landing_page": "dashboard",
+                "theme": "light",
+            }).status_code,
+            400,
+        )
+
     def test_user_management_custom_permissions_and_tenant_isolation(self):
         self.client.force_login(self.owner)
         # Create custom role user with only Reports permission

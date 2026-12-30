@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from apps.accounts.models import User
 from apps.catalog.models import Product
-from apps.core.i18n import LANGUAGE_MAP, SUPPORTED_LANGUAGES
+from apps.core.i18n import LANGUAGE_MAP, MAIN_LANGUAGES, SUPPORTED_LANGUAGES
 from apps.sales.models import Sale
 from apps.settings_app.entitlements import FEATURE_DESCRIPTIONS, effective_plan_and_limits
 from apps.settings_app.models import BillingInvoice, ShopSettings, ShopSubscription, SubscriptionPlan, SupportTicket
@@ -252,7 +252,9 @@ def tenant_detail(request, pk):
             "tenant": shop,
             "tenant_settings": tenant_cfg,
             "supported_languages": SUPPORTED_LANGUAGES,
+            "main_languages": MAIN_LANGUAGES,
             "tenant_allowed_langs": set(tenant_cfg.get_allowed_language_codes()),
+            "tenant_all_langs": tenant_cfg.is_all_languages_enabled(),
             "owner_user": owner_user,
             "sub": sub,
             "eff": eff,
@@ -449,21 +451,30 @@ def tenant_language_access(request, pk):
     shop = get_object_or_404(Shop, pk=pk)
     cfg = ShopSettings.for_shop(shop)
     before = {
-        "allowed_languages": cfg.get_allowed_language_codes(),
+        "allowed_languages": ["*"] if cfg.is_all_languages_enabled() else cfg.get_allowed_language_codes(),
         "language": cfg.language,
     }
-    selected = [c for c in request.POST.getlist("allowed_languages") if c in LANGUAGE_MAP]
-    if "en" not in selected:
-        selected.insert(0, "en")
-    # Preserve canonical order
-    ordered = [code for code, _lbl in SUPPORTED_LANGUAGES if code in set(selected)]
+    all_mode = request.POST.get("allow_all_languages") == "1"
     active_choice = (request.POST.get("active_language") or "").strip()
-    if active_choice in LANGUAGE_MAP:
-        if active_choice not in set(ordered):
-            ordered = [code for code, _lbl in SUPPORTED_LANGUAGES if code in (set(ordered) | {active_choice})]
-        cfg.language = active_choice
-    elif cfg.language not in set(ordered):
-        cfg.language = "en"
+
+    if all_mode:
+        ordered = ["*"]
+        if active_choice in LANGUAGE_MAP:
+            cfg.language = active_choice
+        summary = "All World Languages (100+)"
+    else:
+        selected = [c for c in request.POST.getlist("allowed_languages") if c in LANGUAGE_MAP]
+        if "en" not in selected:
+            selected.insert(0, "en")
+        ordered = [code for code, _lbl in SUPPORTED_LANGUAGES if code in set(selected)]
+        if active_choice in LANGUAGE_MAP:
+            if active_choice not in set(ordered):
+                ordered = [code for code, _lbl in SUPPORTED_LANGUAGES if code in (set(ordered) | {active_choice})]
+            cfg.language = active_choice
+        elif cfg.language not in set(ordered):
+            cfg.language = "en"
+        summary = ", ".join(ordered)
+
     cfg.allowed_languages = ordered
     cfg.save(update_fields=["allowed_languages", "language"])
 
@@ -473,12 +484,12 @@ def tenant_language_access(request, pk):
         target_type="Shop",
         target_id=shop.pk,
         target_label=shop.name,
-        reason=f"Granted languages: {', '.join(ordered)}",
+        reason=f"Granted languages: {summary}",
         before_data=before,
         after_data={"allowed_languages": ordered, "language": cfg.language},
         request=request,
     )
-    messages.success(request, f"Updated allowed languages for {shop.name} ({len(ordered)} enabled).")
+    messages.success(request, f"Updated allowed languages for {shop.name} ({summary}).")
     return redirect("platform:tenant_detail", pk=pk)
 
 

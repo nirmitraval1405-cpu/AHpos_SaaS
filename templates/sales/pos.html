@@ -1911,8 +1911,12 @@ function pos() {
 <script>
 lucide.createIcons();
 const AHPOS_POS_I18N = {{ ui_translations_json|default:"{}"|safe }};
+const AHPOS_POS_I18N_LC = Object.fromEntries(
+  Object.entries(AHPOS_POS_I18N || {}).map(([k, v]) => [k.toLowerCase(), v])
+);
 if (AHPOS_POS_I18N && Object.keys(AHPOS_POS_I18N).length) {
   const _runPosI18n = () => {
+    const lookup = (txt) => AHPOS_POS_I18N[txt] || AHPOS_POS_I18N_LC[txt.toLowerCase()];
     const skip = new Set(["SCRIPT", "STYLE", "CODE", "KBD", "TEXTAREA", "INPUT", "SELECT", "OPTION"]);
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let n;
@@ -1921,15 +1925,17 @@ if (AHPOS_POS_I18N && Object.keys(AHPOS_POS_I18N).length) {
       if (!p || skip.has(p.tagName) || p.closest("[data-no-i18n]")) continue;
       const raw = n.nodeValue || "";
       const t = raw.trim();
-      if (t && AHPOS_POS_I18N[t]) {
+      const tr = t ? lookup(t) : "";
+      if (tr && tr !== t) {
         const l = raw.slice(0, raw.indexOf(t));
         const r = raw.slice(raw.indexOf(t) + t.length);
-        n.nodeValue = l + AHPOS_POS_I18N[t] + r;
+        n.nodeValue = l + tr + r;
       }
     }
     document.querySelectorAll("[placeholder]").forEach(el => {
       const ph = (el.getAttribute("placeholder") || "").trim();
-      if (ph && AHPOS_POS_I18N[ph]) el.setAttribute("placeholder", AHPOS_POS_I18N[ph]);
+      const tr = ph ? lookup(ph) : "";
+      if (tr && tr !== ph) el.setAttribute("placeholder", tr);
     });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", _runPosI18n);

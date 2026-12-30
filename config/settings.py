@@ -123,20 +123,11 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
+from apps.core.i18n import SUPPORTED_LANGUAGES
+
 LANGUAGE_CODE = 'en-us'
 
-LANGUAGES = [
-    ('en', 'English'),
-    ('hi', 'Hindi'),
-    ('gu', 'Gujarati'),
-    ('ar', 'Arabic'),
-    ('es', 'Spanish'),
-    ('fr', 'French'),
-    ('de', 'German'),
-    ('pt', 'Portuguese'),
-    ('zh-hans', 'Chinese Simplified'),
-    ('ja', 'Japanese'),
-]
+LANGUAGES = SUPPORTED_LANGUAGES
 
 TIME_ZONE = 'UTC'
 

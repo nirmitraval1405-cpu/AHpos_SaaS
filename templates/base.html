@@ -382,8 +382,12 @@ function commandPalette() {
 }
 lucide.createIcons();
 const AHPOS_I18N = {{ ui_translations_json|default:"{}"|safe }};
+const AHPOS_I18N_LC = Object.fromEntries(
+  Object.entries(AHPOS_I18N || {}).map(([k, v]) => [k.toLowerCase(), v])
+);
 function _ahposTranslateDOM(root = document.body) {
   if (!AHPOS_I18N || !Object.keys(AHPOS_I18N).length || !root) return;
+  const lookup = (txt) => AHPOS_I18N[txt] || AHPOS_I18N_LC[txt.toLowerCase()];
   const skipTags = new Set(["SCRIPT", "STYLE", "CODE", "KBD", "TEXTAREA", "INPUT", "SELECT", "OPTION"]);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node;
@@ -393,15 +397,17 @@ function _ahposTranslateDOM(root = document.body) {
     const raw = node.nodeValue || "";
     const trimmed = raw.trim();
     if (!trimmed) continue;
-    if (AHPOS_I18N[trimmed]) {
+    const tr = lookup(trimmed);
+    if (tr && tr !== trimmed) {
       const lead = raw.slice(0, raw.indexOf(trimmed));
       const trail = raw.slice(raw.indexOf(trimmed) + trimmed.length);
-      node.nodeValue = lead + AHPOS_I18N[trimmed] + trail;
+      node.nodeValue = lead + tr + trail;
     }
   }
   root.querySelectorAll("[placeholder]").forEach(el => {
     const ph = (el.getAttribute("placeholder") || "").trim();
-    if (ph && AHPOS_I18N[ph]) el.setAttribute("placeholder", AHPOS_I18N[ph]);
+    const tr = ph ? lookup(ph) : "";
+    if (tr && tr !== ph) el.setAttribute("placeholder", tr);
   });
 }
 if (Object.keys(AHPOS_I18N).length) {

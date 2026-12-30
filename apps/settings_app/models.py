@@ -147,7 +147,12 @@ class ShopSettings(models.Model):
             ]
         )
 
+    def is_all_languages_enabled(self) -> bool:
+        return isinstance(self.allowed_languages, list) and "*" in self.allowed_languages
+
     def get_allowed_language_codes(self) -> list[str]:
+        if self.is_all_languages_enabled():
+            return [code for code, _ in SUPPORTED_LANGUAGES]
         raw = self.allowed_languages if isinstance(self.allowed_languages, list) and self.allowed_languages else list(DEFAULT_ALLOWED_LANGUAGES)
         codes = [c for c in raw if c in LANGUAGE_MAP]
         if "en" not in codes:
@@ -157,6 +162,8 @@ class ShopSettings(models.Model):
         return codes
 
     def get_allowed_language_choices(self) -> list[tuple[str, str]]:
+        if self.is_all_languages_enabled():
+            return list(SUPPORTED_LANGUAGES)
         allowed = set(self.get_allowed_language_codes())
         return [(code, label) for code, label in SUPPORTED_LANGUAGES if code in allowed]
 

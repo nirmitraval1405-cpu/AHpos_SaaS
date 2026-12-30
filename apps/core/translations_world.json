@@ -1,0 +1,549 @@
+{
+  "pl": {
+    "Dashboard": "Panel główny",
+    "POS Terminal": "Terminal POS",
+    "Products": "Produkty",
+    "Inventory": "Magazyn",
+    "Product List": "Lista produktów",
+    "Categories": "Kategorie",
+    "Brands": "Marki",
+    "Stock Management": "Zarządzanie zapasami",
+    "Stock Adjustment": "Korekta zapasów",
+    "Stock Transfers": "Przesunięcia magazynowe",
+    "Barcode & Price Tags": "Kody kreskowe i etykiety",
+    "Import / Export": "Import / Eksport",
+    "Maintenance & Valuation": "Konserwacja i wycena",
+    "Activity History": "Historia aktywności",
+    "Customers": "Klienci",
+    "Sales": "Sprzedaż",
+    "Cash Shifts": "Zmiany kasowe",
+    "Reports": "Raporty",
+    "GST Compliance": "Zgodność podatkowa",
+    "Staff & Roles": "Personel i role",
+    "Store Settings": "Ustawienia sklepu",
+    "Settings": "Ustawienia",
+    "Suppliers": "Dostawcy",
+    "Purchases": "Zakupy",
+    "Sign out": "Wyloguj się",
+    "General": "Ogólne",
+    "General Settings": "Ustawienia ogólne",
+    "Account Settings": "Ustawienia konta",
+    "User Management": "Zarządzanie użytkownikami",
+    "Notifications": "Powiadomienia",
+    "Security": "Bezpieczeństwo",
+    "Subscription & Billing": "Subskrypcja i płatności",
+    "Integrations": "Integracje",
+    "Data & Backup": "Dane i kopie zapasowe",
+    "Help & Support": "Pomoc i wsparcie",
+    "Document & Message Customization": "Personalizacja dokumentów i wiadomości",
+    "Language": "Język",
+    "Time zone": "Strefa czasowa",
+    "Date format": "Format daty",
+    "Currency format": "Format waluty",
+    "Number format": "Format liczb",
+    "Default landing page": "Domyślna strona startowa",
+    "Theme": "Motyw",
+    "Save General Settings": "Zapisz ustawienia ogólne",
+    "Business-Wide Settings": "Ustawienia całej firmy",
+    "Branch Settings (GST, Receipts, POS) →": "Ustawienia oddziału (podatki, paragony, POS) →",
+    "Search products, customers, invoices...": "Szukaj produktów, klientów, faktur...",
+    "Scan barcode, SKU or search product (F2)": "Skanuj kod kreskowy, SKU lub szukaj produktu (F2)",
+    "Scan Barcode": "Skanuj kod kreskowy",
+    "Product Name": "Nazwa produktu",
+    "Quantity": "Ilość",
+    "MRP": "Cena detaliczna",
+    "Price": "Cena",
+    "Discount": "Rabat",
+    "Amount": "Kwota",
+    "No items": "Brak pozycji",
+    "Customer:": "Klient:",
+    "Walk-in customer": "Klient detaliczny",
+    "Items": "Pozycje",
+    "Subtotal": "Suma częściowa",
+    "Total": "Razem",
+    "Search (F2)": "Szukaj (F2)",
+    "New sale": "Nowa sprzedaż",
+    "Drawer": "Szuflada",
+    "Customer": "Klient",
+    "Save sale": "Zapisz sprzedaż",
+    "Refund": "Zwrot",
+    "Payment (F9)": "Płatność (F9)",
+    "Lock": "Zablokuj",
+    "Saved": "Zapisane",
+    "Void order": "Anuluj zamówienie",
+    "More": "Więcej",
+    "Keypad": "Klawiatura",
+    "Product Grid": "Siatka produktów",
+    "Pay (F9)": "Zapłać (F9)",
+    "Receive Payment": "Przyjmij płatność",
+    "Bill Total": "Suma rachunku",
+    "Cancel": "Anuluj",
+    "Complete sale": "Zakończ sprzedaż",
+    "Print Receipt": "Drukuj paragon",
+    "New Sale": "Nowa sprzedaż",
+    "Close": "Zamknij",
+    "Back to Dashboard": "Powrót do panelu",
+    "Sales Overview": "Przegląd sprzedaży",
+    "Today's Sales": "Dzisiejsza sprzedaż",
+    "Top Selling Products": "Najlepiej sprzedające się produkty",
+    "Top Customers": "Najlepsi klienci",
+    "Low Stock Alerts": "Alerty niskiego stanu",
+    "Cash": "Gotówka",
+    "Card": "Karta",
+    "Cheque": "Czek",
+    "Credit / Due": "Kredyt / Zaległość",
+    "Save": "Zapisz",
+    "Edit": "Edytuj",
+    "Delete": "Usuń",
+    "Add": "Dodaj",
+    "Search": "Szukaj",
+    "Actions": "Akcje",
+    "Status": "Status",
+    "Active": "Aktywny",
+    "Inactive": "Nieaktywny"
+  },
+  "nl": {
+    "Dashboard": "Dashboard", "POS Terminal": "Kassa POS", "Products": "Producten",
+    "Inventory": "Voorraad", "Product List": "Productlijst", "Categories": "Categorieën",
+    "Brands": "Merken", "Stock Management": "Voorraadbeheer", "Stock Adjustment": "Voorraadcorrectie",
+    "Stock Transfers": "Voorraadoverdracht", "Barcode & Price Tags": "Barcodes & Prijskaartjes",
+    "Customers": "Klanten", "Sales": "Verkopen", "Cash Shifts": "Kassadiensten",
+    "Reports": "Rapporten", "Staff & Roles": "Personeel & Rollen", "Store Settings": "Winkelinstellingen",
+    "Settings": "Instellingen", "Suppliers": "Leveranciers", "Purchases": "Inkoop",
+    "Sign out": "Uitloggen", "General": "Algemeen", "General Settings": "Algemene instellingen",
+    "Account Settings": "Accountinstellingen", "User Management": "Gebruikersbeheer",
+    "Notifications": "Meldingen", "Security": "Beveiliging", "Subscription & Billing": "Abonnement & Facturatie",
+    "Integrations": "Integraties", "Data & Backup": "Gegevens & Back-up", "Help & Support": "Hulp & Ondersteuning",
+    "Language": "Taal", "Time zone": "Tijdzone", "Date format": "Datumnotatie",
+    "Currency format": "Valutanotatie", "Number format": "Getalnotatie", "Default landing page": "Standaard startpagina",
+    "Theme": "Thema", "Save General Settings": "Algemene instellingen opslaan",
+    "Payment (F9)": "Betaling (F9)", "Complete sale": "Verkoop voltooien", "Cancel": "Annuleren",
+    "Close": "Sluiten", "Back to Dashboard": "Terug naar dashboard", "Cash": "Contant", "Card": "Kaart"
+  },
+  "sv": {
+    "Dashboard": "Översikt", "POS Terminal": "Kassaterminal", "Products": "Produkter",
+    "Inventory": "Lager", "Product List": "Produktlista", "Categories": "Kategorier",
+    "Brands": "Varumärken", "Customers": "Kunder", "Sales": "Försäljning",
+    "Cash Shifts": "Kassaskift", "Reports": "Rapporter", "Staff & Roles": "Personal & Roller",
+    "Store Settings": "Butiksinställningar", "Settings": "Inställningar", "Suppliers": "Leverantörer",
+    "Purchases": "Inköp", "Sign out": "Logga ut", "General": "Allmänt",
+    "General Settings": "Allmänna inställningar", "Account Settings": "Kontoinställningar",
+    "User Management": "Användarhantering", "Notifications": "Aviseringar", "Security": "Säkerhet",
+    "Language": "Språk", "Time zone": "Tidszon", "Date format": "Datumformat",
+    "Currency format": "Valutaformat", "Theme": "Tema", "Save General Settings": "Spara allmänna inställningar",
+    "Payment (F9)": "Betalning (F9)", "Complete sale": "Slutför köp", "Cancel": "Avbryt", "Close": "Stäng",
+    "Back to Dashboard": "Tillbaka till översikten"
+  },
+  "da": {
+    "Dashboard": "Kontrolpanel", "POS Terminal": "Kasseterminal", "Products": "Produkter",
+    "Inventory": "Lager", "Customers": "Kunder", "Sales": "Salg", "Cash Shifts": "Kassevagter",
+    "Reports": "Rapporter", "Staff & Roles": "Personale", "Store Settings": "Butiksindstillinger",
+    "Settings": "Indstillinger", "Suppliers": "Leverandører", "Purchases": "Indkøb", "Sign out": "Log ud",
+    "General": "Generelt", "General Settings": "Generelle indstillinger", "Language": "Sprog",
+    "Time zone": "Tidszone", "Currency format": "Valutaformat", "Theme": "Tema",
+    "Save General Settings": "Gem generelle indstillinger", "Payment (F9)": "Betaling (F9)",
+    "Complete sale": "Gennemfør salg", "Cancel": "Annuller", "Close": "Luk", "Back to Dashboard": "Tilbage til kontrolpanel"
+  },
+  "no": {
+    "Dashboard": "Dashbord", "POS Terminal": "Kasseterminal", "Products": "Produkter",
+    "Inventory": "Lager", "Customers": "Kunder", "Sales": "Salg", "Cash Shifts": "Kasseskift",
+    "Reports": "Rapporter", "Staff & Roles": "Ansatte", "Store Settings": "Butikkinnstillinger",
+    "Settings": "Innstillinger", "Suppliers": "Leverandører", "Purchases": "Innkjøp", "Sign out": "Logg ut",
+    "General": "Generelt", "General Settings": "Generelle innstillinger", "Language": "Språk",
+    "Time zone": "Tidssone", "Currency format": "Valutaformat", "Theme": "Tema",
+    "Save General Settings": "Lagre generelle innstillinger", "Payment (F9)": "Betaling (F9)",
+    "Complete sale": "Fullfør salg", "Cancel": "Avbryt", "Close": "Lukk", "Back to Dashboard": "Tilbake til dashbord"
+  },
+  "fi": {
+    "Dashboard": "Kojelauta", "POS Terminal": "Kassapääte", "Products": "Tuotteet",
+    "Inventory": "Varasto", "Customers": "Asiakkaat", "Sales": "Myynti", "Cash Shifts": "Kassavuorot",
+    "Reports": "Raportit", "Staff & Roles": "Henkilöstö", "Store Settings": "Myymäläasetukset",
+    "Settings": "Asetukset", "Suppliers": "Toimittajat", "Purchases": "Ostot", "Sign out": "Kirjaudu ulos",
+    "General": "Yleiset", "General Settings": "Yleiset asetukset", "Language": "Kieli",
+    "Time zone": "Aikavyöhyke", "Currency format": "Valuuttamuoto", "Theme": "Teema",
+    "Save General Settings": "Tallenna yleiset asetukset", "Payment (F9)": "Maksu (F9)",
+    "Complete sale": "Viimeistele myynti", "Cancel": "Peruuta", "Close": "Sulje", "Back to Dashboard": "Takaisin kojelautaan"
+  },
+  "cs": {
+    "Dashboard": "Přehled", "POS Terminal": "Pokladní terminál", "Products": "Produkty",
+    "Inventory": "Sklad", "Product List": "Seznam produktů", "Categories": "Kategorie",
+    "Brands": "Značky", "Customers": "Zákazníci", "Sales": "Prodej", "Cash Shifts": "Pokladní směny",
+    "Reports": "Přehledy", "Staff & Roles": "Personál a role", "Store Settings": "Nastavení prodejny",
+    "Settings": "Nastavení", "Suppliers": "Dodavatelé", "Purchases": "Nákupy", "Sign out": "Odhlásit se",
+    "General": "Obecné", "General Settings": "Obecná nastavení", "Language": "Jazyk",
+    "Time zone": "Časové pásmo", "Date format": "Formát data", "Currency format": "Formát měny",
+    "Theme": "Vzhled", "Save General Settings": "Uložit obecná nastavení", "Payment (F9)": "Platba (F9)",
+    "Complete sale": "Dokončit prodej", "Cancel": "Zrušit", "Close": "Zavřít", "Back to Dashboard": "Zpět na přehled"
+  },
+  "sk": {
+    "Dashboard": "Prehľad", "POS Terminal": "Pokladničný terminál", "Products": "Produkty",
+    "Inventory": "Sklad", "Customers": "Zákazníci", "Sales": "Predaj", "Cash Shifts": "Pokladničné zmeny",
+    "Reports": "Prehľady", "Staff & Roles": "Personál", "Store Settings": "Nastavenia predajne",
+    "Settings": "Nastavenia", "Suppliers": "Dodávatelia", "Purchases": "Nákupy", "Sign out": "Odhlásiť sa",
+    "General": "Všeobecné", "General Settings": "Všeobecné nastavenia", "Language": "Jazyk",
+    "Time zone": "Časové pásmo", "Currency format": "Formát meny", "Save General Settings": "Uložiť nastavenia",
+    "Payment (F9)": "Platba (F9)", "Complete sale": "Dokončiť predaj", "Cancel": "Zrušiť", "Close": "Zavrieť",
+    "Back to Dashboard": "Späť na prehľad"
+  },
+  "ro": {
+    "Dashboard": "Panou de control", "POS Terminal": "Terminal POS", "Products": "Produse",
+    "Inventory": "Inventar", "Product List": "Listă produse", "Categories": "Categorii",
+    "Brands": "Mărci", "Customers": "Clienți", "Sales": "Vânzări", "Cash Shifts": "Ture de casă",
+    "Reports": "Rapoarte", "Staff & Roles": "Personal și roluri", "Store Settings": "Setări magazin",
+    "Settings": "Setări", "Suppliers": "Furnizori", "Purchases": "Achiziții", "Sign out": "Deconectare",
+    "General": "General", "General Settings": "Setări generale", "Language": "Limbă",
+    "Time zone": "Fus orar", "Currency format": "Format monedă", "Theme": "Temă",
+    "Save General Settings": "Salvează setările generale", "Payment (F9)": "Plată (F9)",
+    "Complete sale": "Finalizează vânzarea", "Cancel": "Anulează", "Close": "Închide", "Back to Dashboard": "Înapoi la panou"
+  },
+  "hu": {
+    "Dashboard": "Vezérlőpult", "POS Terminal": "POS terminál", "Products": "Termékek",
+    "Inventory": "Készlet", "Customers": "Vásárlók", "Sales": "Értékesítés", "Cash Shifts": "Pénztáros műszakok",
+    "Reports": "Jelentések", "Staff & Roles": "Személyzet", "Store Settings": "Üzlet beállításai",
+    "Settings": "Beállítások", "Suppliers": "Beszállítók", "Purchases": "Beszerzések", "Sign out": "Kijelentkezés",
+    "General": "Általános", "General Settings": "Általános beállítások", "Language": "Nyelv",
+    "Time zone": "Időzóna", "Currency format": "Pénznem formátum", "Theme": "Téma",
+    "Save General Settings": "Beállítások mentése", "Payment (F9)": "Fizetés (F9)",
+    "Complete sale": "Eladás befejezése", "Cancel": "Mégse", "Close": "Bezárás", "Back to Dashboard": "Vissza a vezérlőpultra"
+  },
+  "el": {
+    "Dashboard": "Πίνακας ελέγχου", "POS Terminal": "Τερματικό POS", "Products": "Προϊόντα",
+    "Inventory": "Αποθέματα", "Customers": "Πελάτες", "Sales": "Πωλήσεις", "Cash Shifts": "Βάρδιες ταμείου",
+    "Reports": "Αναφορές", "Staff & Roles": "Προσωπικό", "Store Settings": "Ρυθμίσεις καταστήματος",
+    "Settings": "Ρυθμίσεις", "Suppliers": "Προμηθευτές", "Purchases": "Αγορές", "Sign out": "Αποσύνδεση",
+    "General": "Γενικά", "General Settings": "Γενικές ρυθμίσεις", "Language": "Γλώσσα",
+    "Time zone": "Ζώνη ώρας", "Currency format": "Μορφή νομίσματος", "Save General Settings": "Αποθήκευση ρυθμίσεων",
+    "Payment (F9)": "Πληρωμή (F9)", "Complete sale": "Ολοκλήρωση πώλησης", "Cancel": "Ακύρωση", "Close": "Κλείσιμο",
+    "Back to Dashboard": "Επιστροφή στον πίνακα"
+  },
+  "uk": {
+    "Dashboard": "Панель керування", "POS Terminal": "POS-термінал", "Products": "Товари",
+    "Inventory": "Склад", "Product List": "Список товарів", "Categories": "Категорії",
+    "Brands": "Бренди", "Customers": "Клієнти", "Sales": "Продажі", "Cash Shifts": "Касові зміни",
+    "Reports": "Звіти", "Staff & Roles": "Персонал і ролі", "Store Settings": "Налаштування магазину",
+    "Settings": "Налаштування", "Suppliers": "Постачальники", "Purchases": "Закупівлі", "Sign out": "Вийти",
+    "General": "Загальні", "General Settings": "Загальні налаштування", "Language": "Мова",
+    "Time zone": "Часовий пояс", "Currency format": "Формат валюти", "Theme": "Тема",
+    "Save General Settings": "Зберегти налаштування", "Payment (F9)": "Оплата (F9)",
+    "Complete sale": "Завершити продаж", "Cancel": "Скасувати", "Close": "Закрити", "Back to Dashboard": "Назад до панелі"
+  },
+  "bg": {
+    "Dashboard": "Табло", "POS Terminal": "POS терминал", "Products": "Продукти",
+    "Inventory": "Склад", "Customers": "Клиенти", "Sales": "Продажби", "Cash Shifts": "Касови смени",
+    "Reports": "Отчети", "Staff & Roles": "Персонал", "Store Settings": "Настройки на магазина",
+    "Settings": "Настройки", "Suppliers": "Доставчици", "Purchases": "Покупки", "Sign out": "Изход",
+    "General": "Общи", "General Settings": "Общи настройки", "Language": "Език",
+    "Time zone": "Часова зона", "Currency format": "Валута", "Save General Settings": "Запази настройките",
+    "Payment (F9)": "Плащане (F9)", "Complete sale": "Приключи продажба", "Cancel": "Отказ", "Close": "Затвори",
+    "Back to Dashboard": "Обратно към таблото"
+  },
+  "hr": {
+    "Dashboard": "Nadzorna ploča", "POS Terminal": "POS terminal", "Products": "Proizvodi",
+    "Inventory": "Skladište", "Customers": "Kupci", "Sales": "Prodaja", "Cash Shifts": "Smjene blagajne",
+    "Reports": "Izvještaji", "Staff & Roles": "Osoblje", "Store Settings": "Postavke trgovine",
+    "Settings": "Postavke", "Suppliers": "Dobavljači", "Purchases": "Nabava", "Sign out": "Odjava",
+    "General": "Općenito", "General Settings": "Opće postavke", "Language": "Jezik",
+    "Time zone": "Vremenska zona", "Currency format": "Valuta", "Save General Settings": "Spremi postavke",
+    "Payment (F9)": "Plaćanje (F9)", "Complete sale": "Dovrši prodaju", "Cancel": "Odustani", "Close": "Zatvori",
+    "Back to Dashboard": "Natrag na ploču"
+  },
+  "sr": {
+    "Dashboard": "Контролна табла", "POS Terminal": "POS терминал", "Products": "Производи",
+    "Inventory": "Залихе", "Customers": "Купци", "Sales": "Продаја", "Cash Shifts": "Смене благајне",
+    "Reports": "Извештаји", "Staff & Roles": "Особље", "Store Settings": "Подешавања продавнице",
+    "Settings": "Подешавања", "Suppliers": "Добављачи", "Purchases": "Набавке", "Sign out": "Одјава",
+    "General": "Опште", "General Settings": "Општа подешавања", "Language": "Језик",
+    "Save General Settings": "Сачувај подешавања", "Payment (F9)": "Плаћање (F9)",
+    "Complete sale": "Заврши продају", "Cancel": "Откажи", "Close": "Затвори", "Back to Dashboard": "Назад на таблу"
+  },
+  "sl": {
+    "Dashboard": "Nadzorna plošča", "POS Terminal": "POS terminal", "Products": "Izdelki",
+    "Inventory": "Zaloga", "Customers": "Stranke", "Sales": "Prodaja", "Cash Shifts": "Blagajniške izmene",
+    "Reports": "Poročila", "Staff & Roles": "Osebje", "Store Settings": "Nastavitve trgovine",
+    "Settings": "Nastavitve", "Suppliers": "Dobavitelji", "Purchases": "Nakupi", "Sign out": "Odjava",
+    "General": "Splošno", "General Settings": "Splošne nastavitve", "Language": "Jezik",
+    "Save General Settings": "Shrani nastavitve", "Payment (F9)": "Plačilo (F9)",
+    "Complete sale": "Zaključi prodajo", "Cancel": "Prekliči", "Close": "Zapri", "Back to Dashboard": "Nazaj na ploščo"
+  },
+  "vi": {
+    "Dashboard": "Bảng điều khiển", "POS Terminal": "Máy bán hàng POS", "Products": "Sản phẩm",
+    "Inventory": "Kho hàng", "Product List": "Danh sách sản phẩm", "Categories": "Danh mục",
+    "Brands": "Thương hiệu", "Customers": "Khách hàng", "Sales": "Bán hàng", "Cash Shifts": "Ca thu ngân",
+    "Reports": "Báo cáo", "Staff & Roles": "Nhân viên & Vai trò", "Store Settings": "Cài đặt cửa hàng",
+    "Settings": "Cài đặt", "Suppliers": "Nhà cung cấp", "Purchases": "Nhập hàng", "Sign out": "Đăng xuất",
+    "General": "Chung", "General Settings": "Cài đặt chung", "Language": "Ngôn ngữ",
+    "Time zone": "Múi giờ", "Currency format": "Định dạng tiền tệ", "Save General Settings": "Lưu cài đặt",
+    "Payment (F9)": "Thanh toán (F9)", "Complete sale": "Hoàn tất đơn hàng", "Cancel": "Hủy", "Close": "Đóng",
+    "Back to Dashboard": "Quay lại bảng điều khiển"
+  },
+  "ms": {
+    "Dashboard": "Papan Pemuka", "POS Terminal": "Terminal POS", "Products": "Produk",
+    "Inventory": "Inventori", "Customers": "Pelanggan", "Sales": "Jualan", "Cash Shifts": "Syif Tunai",
+    "Reports": "Laporan", "Staff & Roles": "Kakitangan & Peranan", "Store Settings": "Tetapan Kedai",
+    "Settings": "Tetapan", "Suppliers": "Pembekal", "Purchases": "Pembelian", "Sign out": "Log keluar",
+    "General": "Umum", "General Settings": "Tetapan Umum", "Language": "Bahasa",
+    "Time zone": "Zon masa", "Currency format": "Format mata wang", "Save General Settings": "Simpan Tetapan",
+    "Payment (F9)": "Bayaran (F9)", "Complete sale": "Lengkapkan jualan", "Cancel": "Batal", "Close": "Tutup",
+    "Back to Dashboard": "Kembali ke Papan Pemuka"
+  },
+  "sw": {
+    "Dashboard": "Dashibodi", "POS Terminal": "Kituo cha POS", "Products": "Bidhaa",
+    "Inventory": "Hesabu ya Bohari", "Customers": "Wateja", "Sales": "Mauzo", "Cash Shifts": "Zamu za Fedha",
+    "Reports": "Ripoti", "Staff & Roles": "Wafanyakazi", "Store Settings": "Mipangilio ya Duka",
+    "Settings": "Mipangilio", "Suppliers": "Wasambazaji", "Purchases": "Manunuzi", "Sign out": "Ondoka",
+    "General": "Jumla", "General Settings": "Mipangilio ya Jumla", "Language": "Lugha",
+    "Save General Settings": "Hifadhi Mipangilio", "Payment (F9)": "Malipo (F9)",
+    "Complete sale": "Kamilisha mauzo", "Cancel": "Ghairi", "Close": "Funga", "Back to Dashboard": "Rudi kwenye Dashibodi"
+  },
+  "he": {
+    "Dashboard": "לוח בקרה", "POS Terminal": "קופה רושמת", "Products": "מוצרים",
+    "Inventory": "מלאי", "Customers": "לקוחות", "Sales": "מכירות", "Cash Shifts": "משמרות קופה",
+    "Reports": "דוחות", "Staff & Roles": "צוות ותפקידים", "Store Settings": "הגדרות חנות",
+    "Settings": "הגדרות", "Suppliers": "ספקים", "Purchases": "רכישות", "Sign out": "התנתק",
+    "General": "כללי", "General Settings": "הגדרות כלליות", "Language": "שפה",
+    "Time zone": "אזור זמן", "Currency format": "פורמט מטבע", "Save General Settings": "שמור הגדרות",
+    "Payment (F9)": "תשלום (F9)", "Complete sale": "השלם מכירה", "Cancel": "ביטול", "Close": "סגור",
+    "Back to Dashboard": "חזרה ללוח הבקרה"
+  },
+  "fa": {
+    "Dashboard": "داشبورد", "POS Terminal": "پایانه فروش", "Products": "محصولات",
+    "Inventory": "موجودی", "Customers": "مشتریان", "Sales": "فروش", "Cash Shifts": "شیفت صندوق",
+    "Reports": "گزارش‌ها", "Staff & Roles": "کارکنان", "Store Settings": "تنظیمات فروشگاه",
+    "Settings": "تنظیمات", "Suppliers": "تأمین‌کنندگان", "Purchases": "خریدها", "Sign out": "خروج",
+    "General": "عمومی", "General Settings": "تنظیمات عمومی", "Language": "زبان",
+    "Time zone": "منطقه زمانی", "Currency format": "واحد پول", "Save General Settings": "ذخیره تنظیمات",
+    "Payment (F9)": "پرداخت (F9)", "Complete sale": "تکمیل فروش", "Cancel": "لغو", "Close": "بستن",
+    "Back to Dashboard": "بازگشت به داشبورد"
+  },
+  "ur": {
+    "Dashboard": "ڈیش بورڈ", "POS Terminal": "پی او ایس ٹرمینل", "Products": "مصنوعات",
+    "Inventory": "انوینٹری", "Customers": "گاہک", "Sales": "فروخت", "Cash Shifts": "کیش شفٹ",
+    "Reports": "رپورٹس", "Staff & Roles": "عملہ اور کردار", "Store Settings": "اسٹور سیٹنگز",
+    "Settings": "ترتیبات", "Suppliers": "سپلائرز", "Purchases": "خریداری", "Sign out": "سائن آؤٹ",
+    "General": "عمومی", "General Settings": "عمومی ترتیبات", "Language": "زبان",
+    "Save General Settings": "ترتیبات محفوظ کریں", "Payment (F9)": "ادائیگی (F9)",
+    "Complete sale": "فروخت مکمل کریں", "Cancel": "منسوخ کریں", "Close": "بند کریں", "Back to Dashboard": "ڈیش بورڈ پر واپس جائیں"
+  },
+  "ta": {
+    "Dashboard": "டாஷ்போர்டு", "POS Terminal": "பிஓஎஸ் முனையம்", "Products": "பொருட்கள்",
+    "Inventory": "சரக்கு", "Customers": "வாடிக்கையாளர்கள்", "Sales": "விற்பனை", "Cash Shifts": "பணப் பணிநேரம்",
+    "Reports": "அறிக்கைகள்", "Staff & Roles": "ஊழியர்கள்", "Store Settings": "கடை அமைப்புகள்",
+    "Settings": "அமைப்புகள்", "Suppliers": "சப்ளையர்கள்", "Purchases": "கொள்முதல்", "Sign out": "வெளியேறு",
+    "General": "பொது", "General Settings": "பொது அமைப்புகள்", "Language": "மொழி",
+    "Save General Settings": "அமைப்புகளை சேமி", "Payment (F9)": "கட்டணம் (F9)",
+    "Complete sale": "விற்பனையை முடி", "Cancel": "ரத்து செய்", "Close": "மூடு", "Back to Dashboard": "டாஷ்போர்டுக்கு திரும்பு"
+  },
+  "te": {
+    "Dashboard": "డ్యాష్‌బోర్డ్", "POS Terminal": "పిఓఎస్ టెర్మినల్", "Products": "ఉత్పత్తులు",
+    "Inventory": "ఇన్వెంటరీ", "Customers": "వినియోగదారులు", "Sales": "అమ్మకాలు", "Cash Shifts": "క్యాష్ షిఫ్ట్‌లు",
+    "Reports": "నివేదికలు", "Staff & Roles": "సిబ్బంది", "Store Settings": "స్టోర్ సెట్టింగ్‌లు",
+    "Settings": "సెట్టింగ్‌లు", "Suppliers": "సరఫరాదారులు", "Purchases": "కొనుగోళ్లు", "Sign out": "సైన్ అవుట్",
+    "General": "సాధారణ", "General Settings": "సాధారణ సెట్టింగ్‌లు", "Language": "భాష",
+    "Save General Settings": "సెట్టింగ్‌లను సేవ్ చేయండి", "Payment (F9)": "చెల్లింపు (F9)",
+    "Complete sale": "అమ్మకం పూర్తి చేయండి", "Cancel": "రద్దు చేయండి", "Close": "మూసివేయండి", "Back to Dashboard": "డ్యాష్‌బోర్డ్‌కు తిరిగి వెళ్లండి"
+  },
+  "kn": {
+    "Dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್", "POS Terminal": "ಪಿಓಎಸ್ ಟರ್ಮಿನಲ್", "Products": "ಉತ್ಪನ್ನಗಳು",
+    "Inventory": "ದಾಸ್ತಾನು", "Customers": "ಗ್ರಾಹಕರು", "Sales": "ಮಾರಾಟ", "Cash Shifts": "ನಗದು ಪಾಳಿ",
+    "Reports": "ವರದಿಗಳು", "Staff & Roles": "ಸಿಬ್ಬಂದಿ", "Store Settings": "ಅಂಗಡಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+    "Settings": "ಸೆಟ್ಟಿಂಗ್‌ಗಳು", "Suppliers": "ಪೂರೈಕೆದಾರರು", "Purchases": "ಖರೀದಿಗಳು", "Sign out": "ಸೈನ್ ಔಟ್",
+    "General": "ಸಾಮಾನ್ಯ", "General Settings": "ಸಾಮಾನ್ಯ ಸೆಟ್ಟಿಂಗ್‌ಗಳು", "Language": "ಭಾಷೆ",
+    "Save General Settings": "ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಉಳಿಸಿ", "Payment (F9)": "ಪಾವತಿ (F9)",
+    "Complete sale": "ಮಾರಾಟ ಪೂರ್ಣಗೊಳಿಸಿ", "Cancel": "ರದ್ದುಮಾಡಿ", "Close": "ಮುಚ್ಚಿ", "Back to Dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ಗೆ ಹಿಂತಿರುಗಿ"
+  },
+  "ml": {
+    "Dashboard": "ഡാഷ്ബോർഡ്", "POS Terminal": "പിഒഎസ് ടെർമിനൽ", "Products": "ഉൽപ്പന്നങ്ങൾ",
+    "Inventory": "ഇൻവെന്ററി", "Customers": "ഉപഭോക്താക്കൾ", "Sales": "വിൽപ്പന", "Cash Shifts": "ക്യാഷ് ഷിഫ്റ്റുകൾ",
+    "Reports": "റിപ്പോർട്ടുകൾ", "Staff & Roles": "ജീവനക്കാർ", "Store Settings": "സ്റ്റോർ ക്രമീകരണങ്ങൾ",
+    "Settings": "ക്രമീകരണങ്ങൾ", "Suppliers": "വിതരണക്കാർ", "Purchases": "വാങ്ങലുകൾ", "Sign out": "സൈൻ ഔട്ട്",
+    "General": "പൊതുവായത്", "General Settings": "പൊതു ക്രമീകരണങ്ങൾ", "Language": "ഭാഷ",
+    "Save General Settings": "ക്രമീകരണങ്ങൾ സംരക്ഷിക്കുക", "Payment (F9)": "പേയ്‌മെന്റ് (F9)",
+    "Complete sale": "വിൽപ്പന പൂർത്തിയാക്കുക", "Cancel": "റദ്ദാക്കുക", "Close": "അടയ്ക്കുക", "Back to Dashboard": "ഡാഷ്ബോർഡിലേക്ക് മടങ്ങുക"
+  },
+  "pa": {
+    "Dashboard": "ਡੈਸ਼ਬੋਰਡ", "POS Terminal": "ਪੀਓਐਸ ਟਰਮੀਨਲ", "Products": "ਉਤਪਾਦ",
+    "Inventory": "ਇਨਵੈਂਟਰੀ", "Customers": "ਗਾਹਕ", "Sales": "ਵਿਕਰੀ", "Cash Shifts": "ਕੈਸ਼ ਸ਼ਿਫਟ",
+    "Reports": "ਰਿਪੋਰਟਾਂ", "Staff & Roles": "ਸਟਾਫ", "Store Settings": "ਸਟੋਰ ਸੈਟਿੰਗਜ਼",
+    "Settings": "ਸੈਟਿੰਗਜ਼", "Suppliers": "ਸਪਲਾਇਰ", "Purchases": "ਖਰੀਦ", "Sign out": "ਸਾਈਨ ਆਉਟ",
+    "General": "ਆਮ", "General Settings": "ਆਮ ਸੈਟਿੰਗਜ਼", "Language": "ਭਾਸ਼ਾ",
+    "Save General Settings": "ਸੈਟਿੰਗਜ਼ ਸੇਵ ਕਰੋ", "Payment (F9)": "ਭੁਗਤਾਨ (F9)",
+    "Complete sale": "ਵਿਕਰੀ ਪੂਰੀ ਕਰੋ", "Cancel": "ਰੱਦ ਕਰੋ", "Close": "ਬੰਦ ਕਰੋ", "Back to Dashboard": "ਡੈਸ਼ਬੋਰਡ ਤੇ ਵਾਪਸ"
+  },
+  "ne": {
+    "Dashboard": "ड्यासबोर्ड", "POS Terminal": "पीओएस टर्मिनल", "Products": "उत्पादनहरू",
+    "Inventory": "मौज्दात", "Customers": "ग्राहकहरू", "Sales": "बिक्री", "Cash Shifts": "नगद सिफ्ट",
+    "Reports": "प्रतिवेदनहरू", "Staff & Roles": "कर्मचारी", "Store Settings": "स्टोर सेटिङहरू",
+    "Settings": "सेटिङहरू", "Suppliers": "आपूर्तिकर्ता", "Purchases": "खरिद", "Sign out": "साइन आउट",
+    "General": "सामान्य", "General Settings": "सामान्य सेटिङहरू", "Language": "भाषा",
+    "Save General Settings": "सेटिङ सुरक्षित गर्नुहोस्", "Payment (F9)": "भुक्तानी (F9)",
+    "Complete sale": "बिक्री पूरा गर्नुहोस्", "Cancel": "रद्द गर्नुहोस्", "Close": "बन्द गर्नुहोस्", "Back to Dashboard": "ड्यासबोर्डमा फर्कनुहोस्"
+  },
+  "km": {
+    "Dashboard": "ផ្ទាំងគ្រប់គ្រង", "POS Terminal": "ប្រព័ន្ធលក់ POS", "Products": "ផលិតផល",
+    "Inventory": "ស្តុក", "Customers": "អតិថិជន", "Sales": "ការលក់", "Settings": "ការកំណត់",
+    "General": "ទូទៅ", "General Settings": "ការកំណត់ទូទៅ", "Language": "ភាសា",
+    "Save General Settings": "រក្សាទុកការកំណត់", "Payment (F9)": "ការទូទាត់ (F9)", "Cancel": "បោះបង់"
+  },
+  "af": {
+    "Dashboard": "Paneelbord", "POS Terminal": "POS-terminaal", "Products": "Produkte",
+    "Inventory": "Voorraad", "Customers": "Kliënte", "Sales": "Verkope", "Cash Shifts": "Kontantskofte",
+    "Reports": "Verslae", "Staff & Roles": "Personeel", "Store Settings": "Winkelinstellings",
+    "Settings": "Instellings", "Suppliers": "Verskaffers", "Purchases": "Aankope", "Sign out": "Teken uit",
+    "General": "Algemeen", "General Settings": "Algemene instellings", "Language": "Taal",
+    "Save General Settings": "Stoor instellings", "Payment (F9)": "Betaling (F9)",
+    "Complete sale": "Voltooi verkoop", "Cancel": "Kanselleer", "Close": "Maak toe", "Back to Dashboard": "Terug na paneelbord"
+  },
+  "ca": {
+    "Dashboard": "Tauler", "POS Terminal": "Terminal TPV", "Products": "Productes",
+    "Inventory": "Inventari", "Customers": "Clients", "Sales": "Vendes", "Cash Shifts": "Torns de caixa",
+    "Reports": "Informes", "Staff & Roles": "Personal", "Store Settings": "Configuració de botiga",
+    "Settings": "Configuració", "Suppliers": "Proveïdors", "Purchases": "Compres", "Sign out": "Tancar sessió",
+    "General": "General", "General Settings": "Configuració general", "Language": "Idioma",
+    "Save General Settings": "Desar configuració", "Payment (F9)": "Pagament (F9)",
+    "Complete sale": "Completar venda", "Cancel": "Cancel·lar", "Close": "Tancar", "Back to Dashboard": "Tornar al tauler"
+  },
+  "et": {
+    "Dashboard": "Töölaud", "POS Terminal": "Kassaterminal", "Products": "Tooted",
+    "Inventory": "Ladu", "Customers": "Kliendid", "Sales": "Müük", "Cash Shifts": "Kassavahetused",
+    "Reports": "Aruanded", "Settings": "Seaded", "Sign out": "Logi välja",
+    "General": "Üldine", "General Settings": "Üldised seaded", "Language": "Keel",
+    "Save General Settings": "Salvesta seaded", "Payment (F9)": "Makse (F9)", "Cancel": "Tühista", "Close": "Sulge"
+  },
+  "lv": {
+    "Dashboard": "Vadības panelis", "POS Terminal": "Kases terminālis", "Products": "Produkti",
+    "Inventory": "Noliktava", "Customers": "Klienti", "Sales": "Pārdošana", "Cash Shifts": "Kases maiņas",
+    "Reports": "Atskaites", "Settings": "Iestatījumi", "Sign out": "Izrakstīties",
+    "General": "Vispārīgi", "General Settings": "Vispārīgie iestatījumi", "Language": "Valoda",
+    "Save General Settings": "Saglabāt iestatījumus", "Payment (F9)": "Maksājums (F9)", "Cancel": "Atcelt", "Close": "Aizvērt"
+  },
+  "lt": {
+    "Dashboard": "Valdymo skydas", "POS Terminal": "Kasos terminalas", "Products": "Produktai",
+    "Inventory": "Atsargos", "Customers": "Klientai", "Sales": "Pardavimai", "Cash Shifts": "Kasos pamainos",
+    "Reports": "Ataskaitos", "Settings": "Nustatymai", "Sign out": "Atsijungti",
+    "General": "Bendrieji", "General Settings": "Bendrieji nustatymai", "Language": "Kalba",
+    "Save General Settings": "Išsaugoti nustatymus", "Payment (F9)": "Mokėjimas (F9)", "Cancel": "Atšaukti", "Close": "Uždaryti"
+  },
+  "sq": {
+    "Dashboard": "Paneli", "POS Terminal": "Terminali POS", "Products": "Produkte",
+    "Inventory": "Inventari", "Customers": "Klientët", "Sales": "Shitjet", "Settings": "Cilësimet",
+    "General": "Të përgjithshme", "General Settings": "Cilësimet e përgjithshme", "Language": "Gjuha",
+    "Save General Settings": "Ruaj cilësimet", "Payment (F9)": "Pagesa (F9)", "Cancel": "Anulo", "Close": "Mbyll"
+  },
+  "az": {
+    "Dashboard": "İdarə paneli", "POS Terminal": "POS Terminal", "Products": "Məhsullar",
+    "Inventory": "Anbar", "Customers": "Müştərilər", "Sales": "Satışlar", "Settings": "Ayarlar",
+    "General": "Ümumi", "General Settings": "Ümumi ayarlar", "Language": "Dil",
+    "Save General Settings": "Ayarları yadda saxla", "Payment (F9)": "Ödəniş (F9)", "Cancel": "Ləğv et", "Close": "Bağla"
+  },
+  "ka": {
+    "Dashboard": "მთავარი პანელი", "POS Terminal": "POS ტერმინალი", "Products": "პროდუქტები",
+    "Inventory": "მარაგი", "Customers": "მომხმარებლები", "Sales": "გაყიდვები", "Settings": "პარამეტრები",
+    "General": "ზოგადი", "General Settings": "ზოგადი პარამეტრები", "Language": "ენა",
+    "Save General Settings": "შენახვა", "Payment (F9)": "გადახდა (F9)", "Cancel": "გაუქმება", "Close": "დახურვა"
+  },
+  "hy": {
+    "Dashboard": "Վահանակ", "POS Terminal": "POS տերմինալ", "Products": "Ապրանքներ",
+    "Inventory": "Պահեստ", "Customers": "Հաճախորդներ", "Sales": "Վաճառք", "Settings": "Կարգավորումներ",
+    "General": "Ընդհանուր", "General Settings": "Ընդհանուր կարգավորումներ", "Language": "Լեզու",
+    "Save General Settings": "Պահպանել", "Payment (F9)": "Վճարում (F9)", "Cancel": "Չեղարկել", "Close": "Փակել"
+  },
+  "kk": {
+    "Dashboard": "Басқару тақтасы", "POS Terminal": "POS терминал", "Products": "Өнімдер",
+    "Inventory": "Қойма", "Customers": "Клиенттер", "Sales": "Сатылымдар", "Settings": "Баптаулар",
+    "General": "Жалпы", "General Settings": "Жалпы баптаулар", "Language": "Тіл",
+    "Save General Settings": "Сақтау", "Payment (F9)": "Төлем (F9)", "Cancel": "Болдырмау", "Close": "Жабу"
+  },
+  "uz": {
+    "Dashboard": "Boshqaruv paneli", "POS Terminal": "POS terminali", "Products": "Mahsulotlar",
+    "Inventory": "Ombor", "Customers": "Mijozlar", "Sales": "Sotuvlar", "Settings": "Sozlamalar",
+    "General": "Umumiy", "General Settings": "Umumiy sozlamalar", "Language": "Til",
+    "Save General Settings": "Sozlamalarni saqlash", "Payment (F9)": "To'lov (F9)", "Cancel": "Bekor qilish", "Close": "Yopish"
+  },
+  "mn": {
+    "Dashboard": "Хянах самбар", "POS Terminal": "POS терминал", "Products": "Бүтээгдэхүүн",
+    "Inventory": "Агуулах", "Customers": "Үйлчлүүлэгчид", "Sales": "Борлуулалт", "Settings": "Тохиргоо",
+    "General": "Ерөнхий", "General Settings": "Ерөнхий тохиргоо", "Language": "Хэл",
+    "Save General Settings": "Хадгалах", "Payment (F9)": "Төлбөр (F9)", "Cancel": "Цуцлах", "Close": "Хаах"
+  },
+  "my": {
+    "Dashboard": "ဒ্যাਸ਼ဘုတ်", "POS Terminal": "POS စနစ်", "Products": "ကုန်ပစ္စည်းများ",
+    "Inventory": "ကုန်လှောင်ရုံ", "Customers": "ဖောက်သည်များ", "Sales": "အရောင်း", "Settings": "ဆက်တင်များ",
+    "General": "အထွေထွေ", "General Settings": "အထွေထွေ ဆက်တင်များ", "Language": "ဘာသာစကား",
+    "Save General Settings": "သိမ်းဆည်းပါ", "Payment (F9)": "ငွေပေးချေမှု (F9)", "Cancel": "ပယ်ဖျက်ပါ", "Close": "ပိတ်ပါ"
+  },
+  "eu": {
+    "Dashboard": "Aginte-panela", "POS Terminal": "POS terminala", "Products": "Produktuak",
+    "Inventory": "Inbentarioa", "Customers": "Bezeroak", "Sales": "Salmentak", "Settings": "Ezarpenak",
+    "General": "Orokorra", "Language": "Hizkuntza", "Save General Settings": "Gorde", "Cancel": "Utzi"
+  },
+  "gl": {
+    "Dashboard": "Panel", "POS Terminal": "Terminal TPV", "Products": "Produtos",
+    "Inventory": "Inventario", "Customers": "Clientes", "Sales": "Vendas", "Settings": "Configuración",
+    "General": "Xeral", "Language": "Idioma", "Save General Settings": "Gardar", "Cancel": "Cancelar"
+  },
+  "be": {
+    "Dashboard": "Панэль кіравання", "POS Terminal": "POS-тэрмінал", "Products": "Тавары",
+    "Inventory": "Склад", "Customers": "Кліенты", "Sales": "Продажы", "Settings": "Налады",
+    "General": "Агульныя", "Language": "Мова", "Save General Settings": "Захаваць", "Cancel": "Адмена"
+  },
+  "bs": {
+    "Dashboard": "Kontrolna tabla", "POS Terminal": "POS terminal", "Products": "Proizvodi",
+    "Inventory": "Skladište", "Customers": "Kupci", "Sales": "Prodaja", "Settings": "Postavke",
+    "General": "Opšte", "Language": "Jezik", "Save General Settings": "Sačuvaj", "Cancel": "Otkaži"
+  },
+  "mk": {
+    "Dashboard": "Контролна табла", "POS Terminal": "POS терминал", "Products": "Производи",
+    "Inventory": "Залиха", "Customers": "Клиенти", "Sales": "Продажба", "Settings": "Поставки",
+    "General": "Општо", "Language": "Јазик", "Save General Settings": "Зачувај", "Cancel": "Откажи"
+  },
+  "is": {
+    "Dashboard": "Mælaborð", "POS Terminal": "Afgreiðslukassi", "Products": "Vörur",
+    "Inventory": "Birgðir", "Customers": "Viðskiptavinir", "Sales": "Sala", "Settings": "Stillingar",
+    "General": "Almennt", "Language": "Tungumál", "Save General Settings": "Vista", "Cancel": "Hætta við"
+  },
+  "ga": {
+    "Dashboard": "Painéal", "POS Terminal": "Teirminéal POS", "Products": "Táirgí",
+    "Inventory": "Fardal", "Customers": "Custaiméirí", "Sales": "Díolacháin", "Settings": "Socruithe",
+    "General": "Ginearálta", "Language": "Teanga", "Save General Settings": "Sábháil", "Cancel": "Cealaigh"
+  },
+  "cy": {
+    "Dashboard": "Dangosfwrdd", "POS Terminal": "Terfynell POS", "Products": "Cynhyrchion",
+    "Inventory": "Stoc", "Customers": "Cwsmeriaid", "Sales": "Gwerthiannau", "Settings": "Gosodiadau",
+    "General": "Cyffredinol", "Language": "Iaith", "Save General Settings": "Cadw", "Cancel": "Canslo"
+  },
+  "eo": {
+    "Dashboard": "Stirtabulo", "POS Terminal": "POS-terminalo", "Products": "Produktoj",
+    "Inventory": "Stoko", "Customers": "Klientoj", "Sales": "Vendoj", "Settings": "Agordoj",
+    "General": "Ĝenerala", "Language": "Lingvo", "Save General Settings": "Konservi", "Cancel": "Nuligi"
+  },
+  "ht": {
+    "Dashboard": "Tablo", "POS Terminal": "Tèminal POS", "Products": "Pwodwi yo",
+    "Inventory": "Envantè", "Customers": "Kliyan yo", "Sales": "Lavant", "Settings": "Paramèt",
+    "General": "Jeneral", "Language": "Lang", "Save General Settings": "Anrejistre", "Cancel": "Anile"
+  },
+  "ky": {
+    "Dashboard": "Башкаруу панели", "POS Terminal": "POS терминал", "Products": "Товарлар",
+    "Inventory": "Кампа", "Customers": "Кардарлар", "Sales": "Сатуулар", "Settings": "Тууралоолор",
+    "General": "Жалпы", "Language": "Тил", "Save General Settings": "Сактоо", "Cancel": "Жокко чыгаруу"
+  },
+  "tg": {
+    "Dashboard": "Лавҳаи идоракунӣ", "POS Terminal": "Терминали POS", "Products": "Маҳсулот",
+    "Inventory": "Анбор", "Customers": "Мизоҷон", "Sales": "Фурӯш", "Settings": "Танзимот",
+    "General": "Умумӣ", "Language": "Забон", "Save General Settings": "Нигоҳ доштан", "Cancel": "Бекор кардан"
+  },
+  "tk": {
+    "Dashboard": "Dolandyryş paneli", "POS Terminal": "POS terminal", "Products": "Önümler",
+    "Inventory": "Ammar", "Customers": "Müşderiler", "Sales": "Satuwlar", "Settings": "Sazlamalar",
+    "General": "Umumy", "Language": "Dil", "Save General Settings": "Ýatda sakla", "Cancel": "Ýatyr"
+  },
+  "tt": {
+    "Dashboard": "Идарә панеле", "POS Terminal": "POS терминал", "Products": "Товарлар",
+    "Inventory": "Склад", "Customers": "Клиентлар", "Sales": "Сатулар", "Settings": "Көйләүләр",
+    "General": "Гомуми", "Language": "Тел", "Save General Settings": "Саклау", "Cancel": "Кире кагу"
+  },
+  "ig": {
+    "Dashboard": "Dashbọọdụ", "POS Terminal": "POS Terminal", "Products": "Ngwaahịa",
+    "Inventory": "Ngwaahịa dị", "Customers": "Ndị ahịa", "Sales": "Ahịa", "Settings": "Ntọala",
+    "General": "Ozuzu", "Language": "Asụsụ", "Save General Settings": "Chekwaa", "Cancel": "Kagbuo"
+  }
+}

@@ -1,21 +1,51 @@
 import json
+from pathlib import Path
+from django.conf.locale import LANG_INFO
+from django.utils.translation import gettext as _gettext, override as _lang_override
 
-SUPPORTED_LANGUAGES = [
-    ("en", "English"),
-    ("hi", "Hindi (हिन्दी)"),
-    ("gu", "Gujarati (ગુજરાતી)"),
-    ("ar", "Arabic (العربية)"),
-    ("es", "Spanish (Español)"),
-    ("fr", "French (Français)"),
-    ("de", "German (Deutsch)"),
-    ("pt", "Portuguese (Português)"),
-    ("zh-hans", "Chinese Simplified (简体中文)"),
-    ("ja", "Japanese (日本語)"),
-]
+# Regional / script sub-variants excluded from the "Main Languages" checkbox list
+# so the grid stays clean without duplicate English/Spanish/Arabic/Portuguese variants.
+_SUBVARIANT_CODES = frozenset({
+    "ar-dz",
+    "en-au",
+    "en-gb",
+    "es-ar",
+    "es-co",
+    "es-mx",
+    "es-ni",
+    "es-ve",
+    "pt-br",
+    "sr-latn",
+    "nb",
+    "nn",
+    "zh-hant",
+})
 
+
+def _format_lang_label(info: dict) -> str:
+    name = info.get("name") or ""
+    local = (info.get("name_local") or "").strip()
+    return f"{name} ({local})" if (local and local.lower() != name.lower()) else name
+
+
+def _build_supported_languages(*, main_only: bool = False) -> list[tuple[str, str]]:
+    items = []
+    for code, info in LANG_INFO.items():
+        name = info.get("name")
+        if not name:
+            continue
+        if main_only and code in _SUBVARIANT_CODES:
+            continue
+        items.append((code, _format_lang_label(info), name.lower()))
+    items.sort(key=lambda row: row[2])
+    return [(code, label) for code, label, _ in items]
+
+
+SUPPORTED_LANGUAGES = _build_supported_languages(main_only=False)
+MAIN_LANGUAGES = _build_supported_languages(main_only=True)
 LANGUAGE_MAP = dict(SUPPORTED_LANGUAGES)
 DEFAULT_ALLOWED_LANGUAGES = ["en", "hi", "gu"]
-RTL_LANGUAGES = frozenset({"ar"})
+RTL_LANGUAGES = frozenset(code for code, info in LANG_INFO.items() if info.get("bidi"))
 
 TRANSLATIONS = {
     "hi": {
@@ -510,16 +540,134 @@ TRANSLATIONS = {
         "Cancel": "キャンセル",
         "Back to Dashboard": "ダッシュボードへ戻る",
     },
+    "it": {
+        "Dashboard": "Pannello", "POS Terminal": "Cassa POS", "Products": "Prodotti",
+        "Inventory": "Inventario", "Customers": "Clienti", "Sales": "Vendite",
+        "Cash Shifts": "Turni Cassa", "Reports": "Report", "Staff & Roles": "Staff e Ruoli",
+        "Store Settings": "Impostazioni Negozio", "Settings": "Impostazioni",
+        "Suppliers": "Fornitori", "Purchases": "Acquisti", "Sign out": "Esci",
+        "General": "Generale", "General Settings": "Impostazioni Generali",
+        "Language": "Lingua", "Time zone": "Fuso orario", "Currency format": "Valuta",
+        "Save General Settings": "Salva Impostazioni", "Payment (F9)": "Pagamento (F9)",
+        "Complete sale": "Completa vendita", "Cancel": "Annulla", "Back to Dashboard": "Torna al Pannello",
+    },
+    "ru": {
+        "Dashboard": "Панель", "POS Terminal": "Касса POS", "Products": "Товары",
+        "Inventory": "Склад", "Customers": "Клиенты", "Sales": "Продажи",
+        "Cash Shifts": "Кассовые смены", "Reports": "Отчёты", "Staff & Roles": "Сотрудники",
+        "Store Settings": "Настройки точки", "Settings": "Настройки",
+        "Suppliers": "Поставщики", "Purchases": "Закупки", "Sign out": "Выйти",
+        "General": "Общие", "General Settings": "Общие настройки",
+        "Language": "Язык", "Time zone": "Часовой пояс", "Currency format": "Валюта",
+        "Save General Settings": "Сохранить", "Payment (F9)": "Оплата (F9)",
+        "Complete sale": "Завершить продажу", "Cancel": "Отмена", "Back to Dashboard": "На главную",
+    },
+    "ko": {
+        "Dashboard": "대시보드", "POS Terminal": "POS 단말기", "Products": "상품",
+        "Inventory": "재고", "Customers": "고객", "Sales": "판매",
+        "Cash Shifts": "시재 관리", "Reports": "리포트", "Staff & Roles": "직원 관리",
+        "Store Settings": "매장 설정", "Settings": "설정", "Suppliers": "공급업체",
+        "Purchases": "매입", "Sign out": "로그아웃", "General": "일반",
+        "General Settings": "일반 설정", "Language": "언어", "Time zone": "시간대",
+        "Currency format": "통화", "Save General Settings": "설정 저장",
+        "Payment (F9)": "결제 (F9)", "Complete sale": "결제 완료", "Cancel": "취소", "Back to Dashboard": "대시보드로 돌아가기",
+    },
+    "tr": {
+        "Dashboard": "Panel", "POS Terminal": "POS Terminali", "Products": "Ürünler",
+        "Inventory": "Envanter", "Customers": "Müşteriler", "Sales": "Satışlar",
+        "Cash Shifts": "Kasa Vardiyaları", "Reports": "Raporlar", "Staff & Roles": "Personel",
+        "Store Settings": "Mağaza Ayarları", "Settings": "Ayarlar", "Suppliers": "Tedarikçiler",
+        "Purchases": "Alımlar", "Sign out": "Çıkış", "General": "Genel",
+        "General Settings": "Genel Ayarlar", "Language": "Dil", "Time zone": "Saat Dilimi",
+        "Currency format": "Para Birimi", "Save General Settings": "Ayarları Kaydet",
+        "Payment (F9)": "Ödeme (F9)", "Complete sale": "Satışı Tamamla", "Cancel": "İptal", "Back to Dashboard": "Panele Dön",
+    },
+    "id": {
+        "Dashboard": "Dasbor", "POS Terminal": "Kasir POS", "Products": "Produk",
+        "Inventory": "Inventaris", "Customers": "Pelanggan", "Sales": "Penjualan",
+        "Cash Shifts": "Shift Kas", "Reports": "Laporan", "Staff & Roles": "Staf & Peran",
+        "Store Settings": "Pengaturan Toko", "Settings": "Pengaturan", "Suppliers": "Pemasok",
+        "Purchases": "Pembelian", "Sign out": "Keluar", "General": "Umum",
+        "General Settings": "Pengaturan Umum", "Language": "Bahasa", "Time zone": "Zona Waktu",
+        "Currency format": "Mata Uang", "Save General Settings": "Simpan Pengaturan",
+        "Payment (F9)": "Pembayaran (F9)", "Complete sale": "Selesaikan Penjualan", "Cancel": "Batal", "Back to Dashboard": "Kembali ke Dasbor",
+    },
+    "th": {
+        "Dashboard": "แดชบอร์ด", "POS Terminal": "เครื่องขาย POS", "Products": "สินค้า",
+        "Inventory": "คลังสินค้า", "Customers": "ลูกค้า", "Sales": "ยอดขาย",
+        "Cash Shifts": "กะเงินสด", "Reports": "รายงาน", "Staff & Roles": "พนักงาน",
+        "Store Settings": "ตั้งค่าสาขา", "Settings": "ตั้งค่า", "Suppliers": "ผู้จัดจำหน่าย",
+        "Purchases": "การจัดซื้อ", "Sign out": "ออกจากระบบ", "General": "ทั่วไป",
+        "General Settings": "ตั้งค่าทั่วไป", "Language": "ภาษา", "Time zone": "เขตเวลา",
+        "Currency format": "สกุลเงิน", "Save General Settings": "บันทึกการตั้งค่า",
+        "Payment (F9)": "ชำระเงิน (F9)", "Complete sale": "เสร็จสิ้นการขาย", "Cancel": "ยกเลิก", "Back to Dashboard": "กลับสู่แดชบอร์ด",
+    },
+    "mr": {
+        "Dashboard": "डॅशबोर्ड", "POS Terminal": "पीओएस टर्मिनल", "Products": "उत्पादने",
+        "Inventory": "इन्व्हेंटरी", "Customers": "ग्राहक", "Sales": "विक्री",
+        "Cash Shifts": "रोख शिफ्ट", "Reports": "अहवाल", "Staff & Roles": "कर्मचारी",
+        "Store Settings": "स्टोअर सेटिंग्ज", "Settings": "सेटिंग्ज", "Suppliers": "पुरवठादार",
+        "Purchases": "खरेदी", "Sign out": "बाहेर पडा", "General": "सामान्य",
+        "General Settings": "सामान्य सेटिंग्ज", "Language": "भाषा", "Save General Settings": "सेटिंग्ज जतन करा",
+        "Payment (F9)": "पेमेंट (F9)", "Complete sale": "विक्री पूर्ण करा", "Cancel": "रद्द करा", "Back to Dashboard": "डॅशबोर्डवर परत जा",
+    },
+    "bn": {
+        "Dashboard": "ড্যাশবোর্ড", "POS Terminal": "পিওএস টার্মিনাল", "Products": "পণ্য",
+        "Inventory": "ইনভেন্টরি", "Customers": "গ্রাহক", "Sales": "বিক্রয়",
+        "Cash Shifts": "ক্যাশ শিফট", "Reports": "রিপোর্ট", "Staff & Roles": "স্টাফ",
+        "Store Settings": "স্টোর সেটিংস", "Settings": "সেটিংস", "Suppliers": "সরবরাহকারী",
+        "Purchases": "ক্রয়", "Sign out": "সাইন আউট", "General": "সাধারণ",
+        "General Settings": "সাধারণ সেটিংস", "Language": "ভাষা", "Save General Settings": "সেটিংস সংরক্ষণ",
+        "Payment (F9)": "পেমেন্ট (F9)", "Complete sale": "বিক্রয় সম্পন্ন", "Cancel": "বাতিল", "Back to Dashboard": "ড্যাশবোর্ডে ফিরুন",
+    },
 }
+
+_WORLD_FILE = Path(__file__).resolve().with_name("translations_world.json")
+if _WORLD_FILE.exists():
+    with _WORLD_FILE.open("r", encoding="utf-8") as _fh:
+        for _lc, _mp in json.load(_fh).items():
+            if isinstance(_mp, dict):
+                TRANSLATIONS.setdefault(_lc, {}).update(_mp)
+
+_LANG_FALLBACKS = {"nb": "no", "nn": "no", "zh-hant": "zh-hans", "sr-latn": "sr"}
+_DJANGO_CORE_TERMS = (
+    "Save", "Cancel", "Delete", "Search", "Language", "Password", "Username", "Email",
+    "Users", "Permissions", "Active", "Date", "Today", "Change", "Add", "View", "History",
+    "Close", "Yes", "No", "Filter", "Actions", "Name", "Home", "Log out", "Settings",
+)
+
+
+def _get_translation_map(lang: str) -> dict[str, str]:
+    if not lang or lang == "en" or lang.startswith("en-"):
+        return {}
+    code = lang.lower()
+    base = _LANG_FALLBACKS.get(code) or (code.split("-")[0] if "-" in code else code)
+    merged: dict[str, str] = {}
+    if base in TRANSLATIONS:
+        merged.update(TRANSLATIONS[base])
+    if code in TRANSLATIONS and code != base:
+        merged.update(TRANSLATIONS[code])
+    # Fill common terms from Django's built-in locale catalogs when available
+    try:
+        with _lang_override(code):
+            for term in _DJANGO_CORE_TERMS:
+                if term not in merged:
+                    tr = _gettext(term)
+                    if tr and tr != term:
+                        merged[term] = tr
+    except Exception:
+        pass
+    return merged
 
 
 def translate_text(text: str, lang: str) -> str:
-    if not lang or lang == "en":
+    if not lang or lang == "en" or lang.startswith("en-"):
         return text
-    return TRANSLATIONS.get(lang, {}).get(text, text)
+    return _get_translation_map(lang).get(text, text)
 
 
 def get_ui_translations_json(lang: str) -> str:
-    if not lang or lang == "en":
+    mapping = _get_translation_map(lang)
+    if not mapping:
         return "{}"
-    return json.dumps(TRANSLATIONS.get(lang, {}), ensure_ascii=False)
+    return json.dumps(mapping, ensure_ascii=False)
