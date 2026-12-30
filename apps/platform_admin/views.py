@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 
 from apps.accounts.models import User
 from apps.catalog.models import Product
+from apps.core.i18n import LANGUAGE_MAP, SUPPORTED_LANGUAGES
 from apps.sales.models import Sale
 from apps.settings_app.entitlements import FEATURE_DESCRIPTIONS, effective_plan_and_limits
 from apps.settings_app.models import BillingInvoice, ShopSettings, ShopSubscription, SubscriptionPlan, SupportTicket
@@ -242,13 +243,16 @@ def tenant_detail(request, pk):
         "stores_count": stores.filter(is_active=True).count(),
         "users_count": users.filter(is_active=True).count(),
     }
+    tenant_cfg = ShopSettings.for_shop(shop)
     return render(
         request,
         "platform_admin/tenant_detail.html",
         {
             **_nav_ctx(request, "tenants"),
             "tenant": shop,
-            "tenant_settings": ShopSettings.for_shop(shop),
+            "tenant_settings": tenant_cfg,
+            "supported_languages": SUPPORTED_LANGUAGES,
+            "tenant_allowed_langs": set(tenant_cfg.get_allowed_language_codes()),
             "owner_user": owner_user,
             "sub": sub,
             "eff": eff,
@@ -436,6 +440,45 @@ def tenant_override_save(request, pk):
         request=request,
     )
     messages.success(request, "Subscription override applied and logged.")
+    return redirect("platform:tenant_detail", pk=pk)
+
+
+@platform_admin_required
+@require_POST
+def tenant_language_access(request, pk):
+    shop = get_object_or_404(Shop, pk=pk)
+    cfg = ShopSettings.for_shop(shop)
+    before = {
+        "allowed_languages": cfg.get_allowed_language_codes(),
+        "language": cfg.language,
+    }
+    selected = [c for c in request.POST.getlist("allowed_languages") if c in LANGUAGE_MAP]
+    if "en" not in selected:
+        selected.insert(0, "en")
+    # Preserve canonical order
+    ordered = [code for code, _lbl in SUPPORTED_LANGUAGES if code in set(selected)]
+    active_choice = (request.POST.get("active_language") or "").strip()
+    if active_choice in LANGUAGE_MAP:
+        if active_choice not in set(ordered):
+            ordered = [code for code, _lbl in SUPPORTED_LANGUAGES if code in (set(ordered) | {active_choice})]
+        cfg.language = active_choice
+    elif cfg.language not in set(ordered):
+        cfg.language = "en"
+    cfg.allowed_languages = ordered
+    cfg.save(update_fields=["allowed_languages", "language"])
+
+    log_platform_audit(
+        request.user,
+        action="tenant.language_access.updated",
+        target_type="Shop",
+        target_id=shop.pk,
+        target_label=shop.name,
+        reason=f"Granted languages: {', '.join(ordered)}",
+        before_data=before,
+        after_data={"allowed_languages": ordered, "language": cfg.language},
+        request=request,
+    )
+    messages.success(request, f"Updated allowed languages for {shop.name} ({len(ordered)} enabled).")
     return redirect("platform:tenant_detail", pk=pk)
 
 

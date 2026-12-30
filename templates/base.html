@@ -1,6 +1,6 @@
 {% load static %}
 <!doctype html>
-<html lang="{{ shop_settings.language|default:'en' }}" class="h-full print:h-auto print:overflow-visible {% if shop_settings and shop_settings.theme == 'dark' %}dark{% endif %}">
+<html lang="{{ active_language|default:shop_settings.language|default:'en' }}" dir="{% if is_rtl %}rtl{% else %}ltr{% endif %}" class="h-full print:h-auto print:overflow-visible {% if shop_settings and shop_settings.theme == 'dark' %}dark{% endif %}">
 <head>
   <script>
     (() => {
@@ -381,6 +381,34 @@ function commandPalette() {
   };
 }
 lucide.createIcons();
+const AHPOS_I18N = {{ ui_translations_json|default:"{}"|safe }};
+function _ahposTranslateDOM(root = document.body) {
+  if (!AHPOS_I18N || !Object.keys(AHPOS_I18N).length || !root) return;
+  const skipTags = new Set(["SCRIPT", "STYLE", "CODE", "KBD", "TEXTAREA", "INPUT", "SELECT", "OPTION"]);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const p = node.parentElement;
+    if (!p || skipTags.has(p.tagName) || p.closest("[data-no-i18n]")) continue;
+    const raw = node.nodeValue || "";
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (AHPOS_I18N[trimmed]) {
+      const lead = raw.slice(0, raw.indexOf(trimmed));
+      const trail = raw.slice(raw.indexOf(trimmed) + trimmed.length);
+      node.nodeValue = lead + AHPOS_I18N[trimmed] + trail;
+    }
+  }
+  root.querySelectorAll("[placeholder]").forEach(el => {
+    const ph = (el.getAttribute("placeholder") || "").trim();
+    if (ph && AHPOS_I18N[ph]) el.setAttribute("placeholder", AHPOS_I18N[ph]);
+  });
+}
+if (Object.keys(AHPOS_I18N).length) {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => _ahposTranslateDOM());
+  else _ahposTranslateDOM();
+  document.addEventListener("htmx:afterSwap", e => _ahposTranslateDOM(e.detail?.target || document.body));
+}
 </script>
 </body>
 </html>

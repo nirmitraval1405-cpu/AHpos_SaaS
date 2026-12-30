@@ -151,6 +151,57 @@
     </div>
   </div>
 
+  <!-- International Language Access (Per-Tenant Control) -->
+  <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Language Access &amp; Internationalization</h2>
+        <p class="text-xs text-slate-500">Grant additional international languages to this client account. Active language: <strong class="text-slate-800">{{ tenant_settings.get_language_display }}</strong>.</p>
+      </div>
+      <div class="flex gap-2 text-xs">
+        <button type="button" onclick="document.querySelectorAll('.lang-chk').forEach(c => { if (c.value !== 'en') c.checked = ['en','hi','gu'].includes(c.value); })"
+                class="rounded-lg border border-slate-200 px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50">
+          India Pack
+        </button>
+        <button type="button" onclick="document.querySelectorAll('.lang-chk').forEach(c => c.checked = true)"
+                class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100">
+          Enable All International
+        </button>
+      </div>
+    </div>
+
+    <form method="post" action="{% url 'platform:tenant_language_access' tenant.pk %}" class="space-y-4">
+      {% csrf_token %}
+      <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+        {% for code, label in supported_languages %}
+          <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 font-semibold text-slate-700">
+            <input type="checkbox" name="allowed_languages" value="{{ code }}"
+                   class="lang-chk h-4 w-4 rounded text-indigo-600"
+                   {% if code in tenant_allowed_langs or code == 'en' %}checked{% endif %}
+                   {% if code == 'en' %}disabled{% endif %}>
+            {% if code == 'en' %}<input type="hidden" name="allowed_languages" value="en">{% endif %}
+            <span class="truncate">{{ label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+
+      <div class="flex flex-wrap items-end justify-between gap-3 border-t border-slate-100 pt-3">
+        <div class="w-full max-w-xs">
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Active Language for Account (Optional)</label>
+          <select name="active_language" class="pos-input text-xs">
+            <option value="">Keep current ({{ tenant_settings.get_language_display }})</option>
+            {% for code, label in supported_languages %}
+              <option value="{{ code }}" {% if code == tenant_settings.language %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700">
+          Save Language Access
+        </button>
+      </div>
+    </form>
+  </div>
+
   <!-- Plan Overrides -->
   <div class="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">

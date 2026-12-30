@@ -27,6 +27,19 @@ class GeneralSettingsForm(TailwindFormMixin, forms.ModelForm):
             "theme",
         ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and getattr(self.instance, "pk", None):
+            self.fields["language"].choices = self.instance.get_allowed_language_choices()
+
+    def clean_language(self):
+        val = self.cleaned_data.get("language")
+        if self.instance and getattr(self.instance, "pk", None):
+            allowed = set(self.instance.get_allowed_language_codes())
+            if val not in allowed:
+                raise forms.ValidationError("This language is not enabled for your account. Contact platform support.")
+        return val
+
     def save(self, commit=True):
         obj = super().save(commit=False)
         symbols = {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£"}

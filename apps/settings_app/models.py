@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
+from apps.core.i18n import DEFAULT_ALLOWED_LANGUAGES, LANGUAGE_MAP, SUPPORTED_LANGUAGES
 from apps.core.models import TenantModel
 
 PLANS_CATALOG_CACHE_KEY = "ahpos:subscription_plans:active:v1"
@@ -45,7 +46,8 @@ class ShopSettings(models.Model):
     shop = models.OneToOneField("tenants.Shop", on_delete=models.CASCADE, related_name="settings")
 
     # General preferences
-    language = models.CharField(max_length=10, default="en", choices=[("en", "English"), ("hi", "Hindi"), ("gu", "Gujarati")])
+    language = models.CharField(max_length=16, default="en", choices=SUPPORTED_LANGUAGES)
+    allowed_languages = models.JSONField(default=list, blank=True)
     time_zone = models.CharField(max_length=64, default="Asia/Kolkata")
     date_format = models.CharField(max_length=16, choices=DateFormat.choices, default=DateFormat.DMY_TEXT)
     currency_code = models.CharField(max_length=10, default="INR", choices=[("INR", "INR (₹)"), ("USD", "USD ($)"), ("EUR", "EUR (€)"), ("GBP", "GBP (£)")])
@@ -144,6 +146,19 @@ class ShopSettings(models.Model):
                 "support_allow_financials",
             ]
         )
+
+    def get_allowed_language_codes(self) -> list[str]:
+        raw = self.allowed_languages if isinstance(self.allowed_languages, list) and self.allowed_languages else list(DEFAULT_ALLOWED_LANGUAGES)
+        codes = [c for c in raw if c in LANGUAGE_MAP]
+        if "en" not in codes:
+            codes.insert(0, "en")
+        if self.language in LANGUAGE_MAP and self.language not in codes:
+            codes.append(self.language)
+        return codes
+
+    def get_allowed_language_choices(self) -> list[tuple[str, str]]:
+        allowed = set(self.get_allowed_language_codes())
+        return [(code, label) for code, label in SUPPORTED_LANGUAGES if code in allowed]
 
 
 class UserSession(models.Model):

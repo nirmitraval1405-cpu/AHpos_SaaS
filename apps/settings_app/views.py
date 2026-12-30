@@ -217,6 +217,7 @@ def settings_index(request, section="general"):
 def save_general(request):
     require_module(request, "settings")
     settings_obj = ShopSettings.for_shop(request.shop)
+    old_lang = settings_obj.language
     form = GeneralSettingsForm(request.POST, instance=settings_obj)
     if not form.is_valid():
         return JsonResponse({"error": "Please fix the highlighted fields.", "errors": _json_errors(form)}, status=400)
@@ -226,6 +227,8 @@ def save_general(request):
         "theme": obj.theme,
         "currency_symbol": obj.currency_symbol,
         "time_zone": obj.time_zone,
+        "language": obj.language,
+        "language_changed": old_lang != obj.language,
     })
 
 

@@ -20,6 +20,7 @@ urlpatterns = [
     # Subscriptions, Overrides, Trials & Plans
     path("subscriptions/", views.subscription_list, name="subscriptions"),
     path("tenants/<int:pk>/override/", views.tenant_override_save, name="tenant_override_save"),
+    path("tenants/<int:pk>/languages/", views.tenant_language_access, name="tenant_language_access"),
     path("overrides/<int:pk>/revoke/", views.override_revoke, name="override_revoke"),
     path("tenants/<int:pk>/trial/", views.tenant_trial_action, name="tenant_trial_action"),
     path("plans/", views.plan_list, name="plans"),

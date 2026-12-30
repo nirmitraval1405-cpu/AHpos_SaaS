@@ -1,7 +1,7 @@
 from datetime import timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.http import HttpResponseForbidden, JsonResponse
-from django.utils import timezone
+from django.utils import timezone, translation
 
 from apps.settings_app.models import ShopSettings, StoreSettings, UserSession
 from apps.settings_app.services import track_session
@@ -106,6 +106,8 @@ class TenantMiddleware:
             return HttpResponseForbidden(msg)
 
         activated = False
+        lang_activated = False
+        active_lang = "en"
         if request.shop is not None:
             now = timezone.now()
             if request.shop.last_active_at is None or (now - request.shop.last_active_at) > timedelta(minutes=5):
@@ -113,6 +115,11 @@ class TenantMiddleware:
                 request.shop.last_active_at = now
 
             request.shop_settings = ShopSettings.for_shop(request.shop)
+            active_lang = (request.shop_settings.language or "en").strip() or "en"
+            translation.activate(active_lang)
+            request.LANGUAGE_CODE = active_lang
+            lang_activated = True
+
             if user.can_access_all_branches():
                 store_id = request.session.get("active_store_id") if hasattr(request, "session") else None
                 request.active_store = Store.for_shop(request.shop, store_id=store_id)
@@ -133,10 +140,15 @@ class TenantMiddleware:
                 UserSession.objects.filter(session_key=request.session.session_key).update(last_seen=timezone.now())
 
         try:
-            return self.get_response(request)
+            response = self.get_response(request)
+            if lang_activated:
+                response["Content-Language"] = active_lang
+            return response
         finally:
             if activated:
                 timezone.deactivate()
+            if lang_activated:
+                translation.deactivate()
 
     def process_exception(self, request, exception):
         try:

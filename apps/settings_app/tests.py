@@ -76,6 +76,78 @@ class SettingsModuleTests(TestCase):
         s.refresh_from_db()
         self.assertNotEqual(s.api_key, old_key)
 
+    def test_language_switching_and_superadmin_language_access(self):
+        self.client.force_login(self.owner)
+        # Switch to default allowed Hindi and verify backend/HTML/Nav translation activates
+        hi_res = self.client.post(reverse("settings_save_general"), {
+            "language": "hi",
+            "time_zone": "Asia/Kolkata",
+            "date_format": "d M Y",
+            "currency_code": "INR",
+            "number_format": "en-IN",
+            "default_landing_page": "dashboard",
+            "theme": "light",
+        })
+        self.assertEqual(hi_res.status_code, 200)
+        self.assertTrue(hi_res.json()["language_changed"])
+        page = self.client.get(reverse("settings"))
+        self.assertEqual(page["Content-Language"], "hi")
+        self.assertContains(page, '<html lang="hi" dir="ltr"')
+        self.assertContains(page, "डैशबोर्ड")
+
+        # International language ('fr') is blocked until Superadmin grants access
+        bad_fr = self.client.post(reverse("settings_save_general"), {
+            "language": "fr",
+            "time_zone": "Asia/Kolkata",
+            "date_format": "d M Y",
+            "currency_code": "INR",
+            "number_format": "en-IN",
+            "default_landing_page": "dashboard",
+            "theme": "light",
+        })
+        self.assertEqual(bad_fr.status_code, 400)
+
+        # Superadmin grants Arabic & French to self.shop only (other_shop stays default)
+        superadmin = User.objects.create_user(
+            username="plat_lang_admin", password="Password123!", is_platform_operator=True, is_superuser=True,
+        )
+        self.client.force_login(superadmin)
+        grant = self.client.post(
+            reverse("platform:tenant_language_access", args=[self.shop.pk]),
+            {"allowed_languages": ["en", "ar", "fr"], "active_language": "ar"},
+        )
+        self.assertEqual(grant.status_code, 302)
+
+        # Owner now gets Arabic (with RTL) & French unlocked while other_shop cannot select French
+        self.client.force_login(self.owner)
+        ar_page = self.client.get(reverse("settings"))
+        self.assertContains(ar_page, '<html lang="ar" dir="rtl"')
+        self.assertContains(ar_page, "لوحة التحكم")
+        fr_res = self.client.post(reverse("settings_save_general"), {
+            "language": "fr",
+            "time_zone": "Europe/Paris",
+            "date_format": "d M Y",
+            "currency_code": "EUR",
+            "number_format": "en-US",
+            "default_landing_page": "dashboard",
+            "theme": "light",
+        })
+        self.assertEqual(fr_res.status_code, 200)
+
+        self.client.force_login(self.other_owner)
+        self.assertEqual(
+            self.client.post(reverse("settings_save_general"), {
+                "language": "fr",
+                "time_zone": "Asia/Kolkata",
+                "date_format": "d M Y",
+                "currency_code": "INR",
+                "number_format": "en-IN",
+                "default_landing_page": "dashboard",
+                "theme": "light",
+            }).status_code,
+            400,
+        )
+
     def test_user_management_custom_permissions_and_tenant_isolation(self):
         self.client.force_login(self.owner)
         # Create custom role user with only Reports permission

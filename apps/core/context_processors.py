@@ -1,5 +1,6 @@
 from django.urls import reverse
 
+from .i18n import RTL_LANGUAGES, get_ui_translations_json, translate_text
 from apps.settings_app.models import ShopSettings, StoreSettings
 from apps.settings_app.services import build_in_app_alerts
 from apps.tenants.models import Store
@@ -168,6 +169,7 @@ def navigation(request):
     else:
         shop_stores = []
 
+    active_lang = (getattr(shop_settings, "language", None) or "en") if shop_settings else "en"
     nav_items = []
     if not is_pos_terminal:
         inv_items = []
@@ -175,7 +177,7 @@ def navigation(request):
             if mod and not perms.get(mod):
                 continue
             inv_items.append({
-                "label": label,
+                "label": translate_text(label, active_lang),
                 "url": reverse(name) + qs,
                 "active": name == active_group and (not qs or request.GET.get("tab") == "low"),
             })
@@ -184,7 +186,7 @@ def navigation(request):
             if mod is not None and not perms.get(mod):
                 continue
             item = {
-                "label": label,
+                "label": translate_text(label, active_lang),
                 "icon": icon,
                 "url": (reverse(name) + qs) if name else "#",
                 "active": name is not None and name == active_group,
@@ -193,7 +195,7 @@ def navigation(request):
             nav_items.append(item)
             if label == "Products" and inv_items:
                 nav_items.append({
-                    "label": "Inventory",
+                    "label": translate_text("Inventory", active_lang),
                     "icon": "boxes",
                     "url": reverse("products"),
                     "active": active_group in ("barcode_labels", "category_add", "brands", "transfer_list", "transfer_create", "transfer_detail"),
@@ -205,6 +207,9 @@ def navigation(request):
         "shop_settings": shop_settings,
         "active_store": active_store,
         "store_settings": store_settings,
+        "active_language": active_lang,
+        "is_rtl": active_lang in RTL_LANGUAGES,
+        "ui_translations_json": get_ui_translations_json(active_lang),
         "can_switch_branches": can_switch,
         "impersonation_session": getattr(request, "impersonation_session", None),
         "is_platform_admin": request.user.is_platform_admin() if hasattr(request.user, "is_platform_admin") else False,

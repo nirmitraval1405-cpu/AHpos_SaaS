@@ -1,6 +1,6 @@
 {% load static %}
 <!doctype html>
-<html lang="en" class="h-full {% if store_cfg.pos_theme == 'dark' %}dark{% endif %}">
+<html lang="{{ active_language|default:shop_settings.language|default:'en' }}" dir="{% if is_rtl %}rtl{% else %}ltr{% endif %}" class="h-full {% if store_cfg.pos_theme == 'dark' %}dark{% endif %}">
 <head>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
   <meta charset="utf-8">
@@ -27,11 +27,6 @@
   <!-- Standalone POS Header Bar -->
   <header class="relative flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 print:hidden">
     <div class="flex shrink-0 items-center gap-3">
-      <a href="{% url 'dashboard' %}" title="Back to Dashboard"
-         class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-        <i data-lucide="arrow-left" class="h-4 w-4"></i>
-        <span class="hidden sm:inline">Dashboard</span>
-      </a>
       {% if active_store.logo %}
         <img src="{{ active_store.logo.url }}" alt="{{ active_store.name }}" class="h-9 w-9 rounded-xl object-cover ring-1 ring-slate-200">
       {% endif %}
@@ -521,8 +516,8 @@
       <div class="shrink-0 border-t border-slate-100 p-4">
         <a href="{% url 'dashboard' %}"
            class="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
-          <i data-lucide="arrow-left" class="h-4 w-4"></i>
           <span>Back to Dashboard</span>
+          <i data-lucide="arrow-right" class="h-4 w-4"></i>
         </a>
       </div>
     </aside>
@@ -1913,6 +1908,33 @@ function pos() {
   };
 }
 </script>
-<script>lucide.createIcons();</script>
+<script>
+lucide.createIcons();
+const AHPOS_POS_I18N = {{ ui_translations_json|default:"{}"|safe }};
+if (AHPOS_POS_I18N && Object.keys(AHPOS_POS_I18N).length) {
+  const _runPosI18n = () => {
+    const skip = new Set(["SCRIPT", "STYLE", "CODE", "KBD", "TEXTAREA", "INPUT", "SELECT", "OPTION"]);
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      const p = n.parentElement;
+      if (!p || skip.has(p.tagName) || p.closest("[data-no-i18n]")) continue;
+      const raw = n.nodeValue || "";
+      const t = raw.trim();
+      if (t && AHPOS_POS_I18N[t]) {
+        const l = raw.slice(0, raw.indexOf(t));
+        const r = raw.slice(raw.indexOf(t) + t.length);
+        n.nodeValue = l + AHPOS_POS_I18N[t] + r;
+      }
+    }
+    document.querySelectorAll("[placeholder]").forEach(el => {
+      const ph = (el.getAttribute("placeholder") || "").trim();
+      if (ph && AHPOS_POS_I18N[ph]) el.setAttribute("placeholder", AHPOS_POS_I18N[ph]);
+    });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", _runPosI18n);
+  else _runPosI18n();
+}
+</script>
 </body>
 </html>

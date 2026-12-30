@@ -125,6 +125,19 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
+LANGUAGES = [
+    ('en', 'English'),
+    ('hi', 'Hindi'),
+    ('gu', 'Gujarati'),
+    ('ar', 'Arabic'),
+    ('es', 'Spanish'),
+    ('fr', 'French'),
+    ('de', 'German'),
+    ('pt', 'Portuguese'),
+    ('zh-hans', 'Chinese Simplified'),
+    ('ja', 'Japanese'),
+]
+
 TIME_ZONE = 'UTC'
 
 USE_I18N = True

@@ -1,4 +1,4 @@
-<form @submit.prevent="submitForm($el, '{% url 'settings_save_general' %}', d => applyTheme(d.theme))"
+<form @submit.prevent="submitForm($el, '{% url 'settings_save_general' %}', d => { applyTheme(d.theme); if (d.language_changed) window.location.reload(); })"
       class="rounded-2xl border border-slate-200 bg-white p-6">
   <div class="border-b border-slate-100 pb-4">
     <h2 class="text-lg font-bold text-slate-900">General Settings</h2>
@@ -9,6 +9,9 @@
     <div>
       <label class="mb-1.5 block text-xs font-semibold text-slate-700">Language</label>
       {{ general_form.language }}
+      <p class="mt-1 text-[11px] text-slate-400">
+        Enabled for your account: {% for code, lbl in shop_settings.get_allowed_language_choices %}{{ lbl }}{% if not forloop.last %}, {% endif %}{% endfor %}
+      </p>
     </div>
     <div>
       <label class="mb-1.5 block text-xs font-semibold text-slate-700">Time zone</label>
